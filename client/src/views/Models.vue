@@ -1,183 +1,234 @@
 <template>
   <div>
     <div style="padding-top: 55px" />
-    <div class="bg-light models-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
+    <div class="models-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
+        <!-- header -->
         <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
           <div class="me-auto">
-            <h3 class="mb-1"><i class="fa fa-cubes" /> {{ $t('models.title') }}</h3>
+            <h3 class="mb-1 fw-semibold"><i class="fa fa-cubes text-primary" /> {{ $t('models.title') }}</h3>
             <div class="text-muted small">{{ $t('models.subtitle') }}</div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="loading" @click="load">
-            <i class="fa fa-refresh" :class="{ 'fa-spin': loading }" /> {{ $t('trash.refresh') }}
+          <button v-if="data && data.installed && data.can_manage" type="button" class="btn btn-sm"
+                  :class="showAdd ? 'btn-secondary' : 'btn-primary'" @click="showAdd = !showAdd">
+            <i class="fa" :class="showAdd ? 'fa-times' : 'fa-plus'" /> {{ showAdd ? $t('models.closeAdd') : $t('models.add') }}
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="loading" :title="$t('trash.refresh')" @click="load">
+            <i class="fa fa-refresh" :class="{ 'fa-spin': loading }" />
           </button>
         </div>
 
         <div v-if="data && !data.installed" class="alert alert-warning">{{ $t('modelRun.notInstalled') }}</div>
 
         <template v-if="data && data.installed">
-          <!-- server -->
-          <div class="row g-2 mb-3">
-            <div class="col-md-4">
-              <div class="card h-100 p-3 shadow-sm">
-                <div class="small text-muted">{{ $t('models.device') }}</div>
-                <div class="fw-semibold"><i class="fa" :class="(data.device || '').startsWith('cuda') ? 'fa-bolt text-success' : 'fa-microchip'" /> {{ data.device }}</div>
+          <!-- server at a glance -->
+          <div class="stats mb-3">
+            <div class="stat">
+              <div class="stat-icon" :class="isGpu ? 'gpu' : 'cpu'"><i class="fa" :class="isGpu ? 'fa-bolt' : 'fa-microchip'" /></div>
+              <div class="min-w-0">
+                <div class="stat-label">{{ $t('models.device') }}</div>
+                <div class="stat-value text-truncate" :title="data.device">{{ data.device }}</div>
               </div>
             </div>
-            <div class="col-md-4">
-              <div class="card h-100 p-3 shadow-sm">
-                <div class="small text-muted">{{ $t('models.sam') }}</div>
-                <div class="fw-semibold">
-                  <template v-if="data.sam && data.sam.available"><i class="fa fa-check text-success" /> {{ data.sam.checkpoint }}</template>
-                  <span v-else class="text-muted">{{ $t('models.samOff') }}</span>
+            <div class="stat">
+              <div class="stat-icon" :class="data.sam && data.sam.available ? 'ok' : 'off'"><i class="fa fa-magic" /></div>
+              <div class="min-w-0">
+                <div class="stat-label">{{ $t('models.sam') }}</div>
+                <div class="stat-value text-truncate">
+                  <template v-if="data.sam && data.sam.available">{{ data.sam.checkpoint }}</template>
+                  <span v-else class="text-muted fw-normal">{{ $t('models.samOff') }}</span>
                 </div>
               </div>
             </div>
-            <div class="col-md-4">
-              <div class="card h-100 p-3 shadow-sm">
-                <div class="small text-muted">{{ $t('models.count') }}</div>
-                <div class="fw-semibold">{{ $t('models.countValue', { n: data.models.length, on: enabledCount }) }}</div>
+            <div class="stat">
+              <div class="stat-icon models"><i class="fa fa-cubes" /></div>
+              <div>
+                <div class="stat-label">{{ $t('models.count') }}</div>
+                <div class="stat-value">{{ enabledCount }} <span class="text-muted fw-normal">/ {{ data.models.length }} {{ $t('models.on') }}</span></div>
+              </div>
+            </div>
+            <div class="stat">
+              <div class="stat-icon made"><i class="fa fa-object-group" /></div>
+              <div>
+                <div class="stat-label">{{ $t('models.madeTotal') }}</div>
+                <div class="stat-value">{{ totals.annotations.toLocaleString() }}
+                  <span class="text-muted fw-normal small">· {{ $t('models.runs', { n: totals.runs }) }}</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- upload -->
-          <div v-if="data.can_manage" class="card p-3 mb-3 shadow-sm">
-            <label class="form-label fw-semibold mb-1" for="modelUpload">{{ $t('modelRun.uploadModel') }}</label>
-            <div class="input-group input-group-sm">
-              <input id="modelUpload" ref="file" type="file" accept=".pt,.task,.tflite" class="form-control" :disabled="uploading" @change="e => (file = e.target.files[0] || null)" />
-              <button type="button" class="btn btn-primary" :disabled="!file || uploading" @click="upload">
-                <i v-if="uploading" class="fa fa-spinner fa-spin" />
-                {{ uploading ? `${uploadProgress}%` : $t('modelRun.upload') }}
-              </button>
+          <!-- add a model: upload, or one of MediaPipe's -->
+          <div v-if="showAdd && data.can_manage" class="card add-panel mb-3">
+            <div class="card-header bg-white pb-0 border-0">
+              <ul class="nav nav-tabs">
+                <li class="nav-item">
+                  <a href="#" class="nav-link" :class="{ active: addTab === 'upload' }" @click.prevent="addTab = 'upload'">
+                    <i class="fa fa-upload" /> {{ $t('models.uploadTab') }}
+                  </a>
+                </li>
+                <li v-if="catalog" class="nav-item">
+                  <a href="#" class="nav-link" :class="{ active: addTab === 'official' }" @click.prevent="addTab = 'official'">
+                    <span class="mp-dot" /> {{ $t('models.mediapipe.title') }}
+                  </a>
+                </li>
+              </ul>
             </div>
-            <div class="form-text">{{ $t('modelRun.uploadHint') }}</div>
-          </div>
-          <div v-else class="alert alert-light border small">{{ $t('models.readOnly') }}</div>
-
-          <!-- MediaPipe's official models -->
-          <div v-if="data.can_manage && catalog" class="card p-3 mb-3 shadow-sm">
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <span class="fw-semibold">{{ $t('models.mediapipe.title') }}</span>
-              <span class="badge text-bg-info">MediaPipe</span>
-              <a href="#" class="small ms-auto" @click.prevent="showCatalog = !showCatalog">
-                {{ showCatalog ? $t('trash.hideItems') : $t('models.mediapipe.show', { n: catalog.models.length }) }}
-              </a>
-            </div>
-            <div class="form-text mt-0">{{ $t('models.mediapipe.hint') }}</div>
-            <div v-if="!catalog.installed" class="alert alert-warning small mt-2 mb-0">{{ $t('models.mediapipe.notInstalled') }}</div>
-            <div v-else-if="showCatalog" class="mt-2">
-              <div v-for="group in catalogGroups" :key="group.task" class="mb-2">
-                <div class="small text-muted fw-semibold mb-1">{{ $t('models.mediapipe.task.' + group.task) }}</div>
-                <div v-for="c in group.models" :key="c.key" class="d-flex align-items-center gap-2 catalog-row">
-                  <div class="flex-grow-1 min-w-0">
-                    <span class="fw-semibold">{{ c.key }}</span>
-                    <span class="small text-muted ms-1">{{ c.size_mb }} MB</span>
-                    <div class="small text-muted">{{ $t('models.mediapipe.about.' + c.key) }}</div>
-                  </div>
-                  <span v-if="c.added" class="small text-success text-nowrap"><i class="fa fa-check" /> {{ $t('models.mediapipe.added') }}</span>
-                  <button v-else type="button" class="btn btn-sm btn-outline-primary text-nowrap" :disabled="!!installing" @click="install(c)">
-                    <i class="fa" :class="installing === c.key ? 'fa-spinner fa-spin' : 'fa-download'" />
-                    {{ installing === c.key ? $t('models.mediapipe.adding') : $t('models.mediapipe.add') }}
+            <div class="card-body">
+              <template v-if="addTab === 'upload'">
+                <label
+                  class="drop-zone"
+                  :class="{ over: dragOver, chosen: file }"
+                  @dragover.prevent="dragOver = true"
+                  @dragleave.prevent="dragOver = false"
+                  @drop.prevent="onDrop"
+                >
+                  <input ref="file" type="file" accept=".pt,.task,.tflite" class="d-none" :disabled="uploading" @change="e => (file = e.target.files[0] || null)" />
+                  <i class="fa fa-cloud-upload fa-2x mb-1" />
+                  <div v-if="file" class="fw-semibold text-break">{{ file.name }} <span class="text-muted fw-normal">({{ size(file.size) }})</span></div>
+                  <div v-else>{{ $t('models.dropHere') }}</div>
+                  <div class="small text-muted">.pt (YOLO) · .task / .tflite (MediaPipe)</div>
+                </label>
+                <div class="d-flex align-items-center gap-2 mt-2">
+                  <div class="form-text m-0 me-auto">{{ $t('modelRun.uploadHint') }}</div>
+                  <button type="button" class="btn btn-primary text-nowrap" :disabled="!file || uploading" @click="upload">
+                    <i class="fa" :class="uploading ? 'fa-spinner fa-spin' : 'fa-upload'" />
+                    {{ uploading ? `${uploadProgress}%` : $t('modelRun.upload') }}
                   </button>
                 </div>
-              </div>
+              </template>
+
+              <template v-else-if="catalog">
+                <div class="form-text mt-0 mb-2">{{ $t('models.mediapipe.hint') }}</div>
+                <div v-if="!catalog.installed" class="alert alert-warning small mb-0">{{ $t('models.mediapipe.notInstalled') }}</div>
+                <div v-for="group in catalogGroups" v-else :key="group.task" class="mb-3">
+                  <div class="small text-muted fw-semibold mb-1">{{ $t('models.mediapipe.task.' + group.task) }}</div>
+                  <div class="catalog-grid">
+                    <div v-for="c in group.models" :key="c.key" class="catalog-item">
+                      <div class="min-w-0 me-auto">
+                        <div class="fw-semibold text-truncate">{{ c.key }}</div>
+                        <div class="small text-muted">{{ $t('models.mediapipe.about.' + c.key) }} · {{ c.size_mb }} MB</div>
+                      </div>
+                      <span v-if="c.added" class="small text-success text-nowrap"><i class="fa fa-check" /> {{ $t('models.mediapipe.added') }}</span>
+                      <button v-else type="button" class="btn btn-sm btn-outline-primary text-nowrap" :disabled="!!installing" @click="install(c)">
+                        <i class="fa" :class="installing === c.key ? 'fa-spinner fa-spin' : 'fa-download'" />
+                        {{ installing === c.key ? $t('models.mediapipe.adding') : $t('models.mediapipe.add') }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+          <div v-if="!data.can_manage" class="alert alert-light border small">{{ $t('models.readOnly') }}</div>
+
+          <!-- search and filters -->
+          <div v-if="data.models.length" class="toolbar mb-3">
+            <div class="search">
+              <i class="fa fa-search" />
+              <input v-model.trim="search" type="search" class="form-control form-control-sm" :placeholder="$t('models.search')" />
+            </div>
+            <div class="chips">
+              <button v-for="f in taskFilters" :key="f.key" type="button" class="chip" :class="{ active: taskFilter === f.key }" @click="taskFilter = f.key">
+                <i v-if="f.icon" class="fa" :class="f.icon" /> {{ f.label }} <span class="count">{{ f.count }}</span>
+              </button>
+            </div>
+            <div v-if="sourceFilters.length" class="chips">
+              <button v-for="f in sourceFilters" :key="f.key" type="button" class="chip" :class="{ active: sourceFilter === f.key }"
+                      @click="sourceFilter = sourceFilter === f.key ? 'all' : f.key">
+                {{ f.label }} <span class="count">{{ f.count }}</span>
+              </button>
             </div>
           </div>
 
-          <div v-if="!data.models.length" class="text-center text-muted py-5">
+          <div v-if="!data.models.length" class="empty">
             <i class="fa fa-cubes fa-3x d-block mb-2" />{{ $t('models.none') }}
+            <div v-if="data.can_manage" class="mt-2">
+              <button type="button" class="btn btn-sm btn-primary" @click="showAdd = true"><i class="fa fa-plus" /> {{ $t('models.add') }}</button>
+            </div>
           </div>
+          <div v-else-if="!shown.length" class="empty"><i class="fa fa-search fa-2x d-block mb-2" />{{ $t('models.noMatch') }}</div>
 
-          <!-- models -->
-          <div v-for="m in data.models" :key="m.name" class="card model-card mb-3 shadow-sm" :class="{ off: !m.enabled }">
-            <div class="card-body">
-              <div class="d-flex align-items-start gap-3 flex-wrap">
-                <div class="flex-grow-1 min-w-0">
-                  <div class="d-flex align-items-center flex-wrap gap-2">
-                    <h5 class="mb-0 text-break">{{ m.display_name || m.name }}</h5>
-                    <span v-if="m.task" class="badge text-bg-dark">{{ taskLabel(m.task) }}</span>
-                    <span v-if="m.framework === 'mediapipe'" class="badge text-bg-info">MediaPipe</span>
-                    <span v-if="!m.enabled" class="badge text-bg-secondary">{{ $t('models.off') }}</span>
-                    <span v-if="m.error" class="badge text-bg-danger">{{ $t('modelRun.cannotLoad') }}</span>
-                  </div>
-                  <div class="small text-muted meta mt-1">
-                    <span v-if="m.display_name"><i class="fa fa-file-o" /> {{ m.name }}</span>
-                    <span v-if="m.size">{{ size(m.size) }}</span>
-                    <span v-if="m.uploaded_by">{{ $t('models.uploadedBy', { user: m.uploaded_by, time: when(m.uploaded_at) }) }}</span>
-                    <span v-else-if="m.modified">{{ $t('models.fileDate', { time: when(new Date(m.modified * 1000).toISOString()) }) }}</span>
-                  </div>
-                  <div v-if="m.note && !editing[m.name]" class="note mt-2">{{ m.note }}</div>
-                  <div v-if="m.error" class="small text-danger mt-1">{{ m.error }}</div>
+          <!-- the models -->
+          <div class="model-grid">
+            <div v-for="m in shown" :key="m.name" class="model-card" :class="{ off: !m.enabled, editing: !!editing[m.name] }">
+              <div class="d-flex align-items-start gap-2">
+                <div class="task-icon" :style="{ background: look(m).bg, color: look(m).fg }" :title="taskLabel(m.task)">
+                  <i class="fa" :class="look(m).icon" />
                 </div>
+                <div class="min-w-0 flex-grow-1">
+                  <div class="title text-truncate" :title="m.display_name || m.name">{{ title(m) }}</div>
+                  <div class="path text-truncate" :title="m.name"><i class="fa fa-file-o" /> {{ m.name }}</div>
+                </div>
+                <label v-if="data.can_manage" class="form-check form-switch m-0 d-flex align-items-center gap-1 switch">
+                  <input class="form-check-input m-0" type="checkbox" :checked="m.enabled" :disabled="busy[m.name]" @change="save(m, { enabled: $event.target.checked })" />
+                  <span class="small" :class="m.enabled ? 'text-success' : 'text-muted'">{{ m.enabled ? $t('models.on') : $t('models.off') }}</span>
+                </label>
+                <span v-else-if="!m.enabled" class="badge text-bg-secondary">{{ $t('models.off') }}</span>
+              </div>
 
-                <div v-if="data.can_manage" class="d-flex flex-column align-items-end gap-2 flex-shrink-0">
-                  <div class="form-check form-switch mb-0">
-                    <input :id="'on-' + m.name" class="form-check-input" type="checkbox" :checked="m.enabled" :disabled="busy[m.name]" @change="save(m, { enabled: $event.target.checked })" />
-                    <label class="form-check-label small" :for="'on-' + m.name">{{ m.enabled ? $t('models.on') : $t('models.off') }}</label>
-                  </div>
-                  <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-outline-secondary" @click="toggleEdit(m)">
-                      <i class="fa fa-pencil" /> {{ $t('models.edit') }}
-                    </button>
-                    <a class="btn btn-outline-secondary" :href="`${modelUrl(m.name)}/download`">
-                      <i class="fa fa-download" /> {{ $t('models.download') }}
-                    </a>
-                    <button type="button" class="btn btn-outline-danger" @click="remove(m)">
-                      <i class="fa fa-trash-o" />
-                    </button>
-                  </div>
-                </div>
+              <div class="d-flex flex-wrap gap-1 mt-2">
+                <span class="tag" :style="{ background: look(m).bg, color: look(m).fg }">{{ taskLabel(m.task) }}</span>
+                <span class="tag" :class="m.framework === 'mediapipe' ? 'tag-mp' : 'tag-yolo'">{{ m.framework === 'mediapipe' ? 'MediaPipe' : 'YOLO' }}</span>
+                <span v-if="m.kpt_shape" class="tag tag-plain">{{ $t('models.points', { n: m.kpt_shape[0] }) }}</span>
+                <span v-if="m.size" class="tag tag-plain">{{ size(m.size) }}</span>
+                <span v-if="m.default_conf != null" class="tag tag-plain" :title="$t('models.defaultConf')"><i class="fa fa-sliders" /> {{ m.default_conf.toFixed(2) }}</span>
+              </div>
+
+              <div v-if="m.error" class="small text-danger mt-2"><i class="fa fa-exclamation-triangle" /> {{ $t('modelRun.cannotLoad') }}: {{ m.error }}</div>
+              <div v-if="m.note && !editing[m.name]" class="note mt-2">{{ m.note }}</div>
+
+              <!-- classes -->
+              <div v-if="m.classes && m.classes.length" class="classes mt-2">
+                <span v-for="c in (showAll[m.name] ? m.classes : m.classes.slice(0, 8))" :key="c" class="cls">{{ c }}</span>
+                <a v-if="m.classes.length > 8" href="#" class="small" @click.prevent="showAll = { ...showAll, [m.name]: !showAll[m.name] }">
+                  {{ showAll[m.name] ? $t('trash.hideItems') : `+${m.classes.length - 8}` }}
+                </a>
               </div>
 
               <!-- edit -->
-              <div v-if="editing[m.name]" class="edit-box mt-3">
-                <div class="row g-2">
-                  <div class="col-md-6">
-                    <label class="form-label small mb-0">{{ $t('models.displayName') }}</label>
-                    <input v-model="editing[m.name].display_name" class="form-control form-control-sm" :placeholder="m.name" />
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-0">
-                      {{ $t('models.defaultConf') }}:
-                      <strong>{{ editing[m.name].default_conf == null ? $t('models.notSet') : Number(editing[m.name].default_conf).toFixed(2) }}</strong>
-                      <a v-if="editing[m.name].default_conf != null" href="#" class="ms-1" @click.prevent="editing[m.name].default_conf = null">{{ $t('models.clear') }}</a>
-                    </label>
-                    <input
-                      type="range" class="form-range" min="0.05" max="0.95" step="0.05"
-                      :value="editing[m.name].default_conf == null ? 0.25 : editing[m.name].default_conf"
-                      @input="editing[m.name].default_conf = Number($event.target.value)"
-                    />
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label small mb-0">{{ $t('models.note') }}</label>
-                    <textarea v-model="editing[m.name].note" class="form-control form-control-sm" rows="2" :placeholder="$t('models.notePlaceholder')" />
-                  </div>
-                </div>
+              <div v-if="editing[m.name]" class="edit-box mt-2">
+                <label class="form-label small mb-0">{{ $t('models.displayName') }}</label>
+                <input v-model="editing[m.name].display_name" class="form-control form-control-sm mb-2" :placeholder="m.name" />
+                <label class="form-label small mb-0">
+                  {{ $t('models.defaultConf') }}:
+                  <strong>{{ editing[m.name].default_conf == null ? $t('models.notSet') : Number(editing[m.name].default_conf).toFixed(2) }}</strong>
+                  <a v-if="editing[m.name].default_conf != null" href="#" class="ms-1" @click.prevent="editing[m.name].default_conf = null">{{ $t('models.clear') }}</a>
+                </label>
+                <input
+                  type="range" class="form-range" min="0.05" max="0.95" step="0.05"
+                  :value="editing[m.name].default_conf == null ? 0.25 : editing[m.name].default_conf"
+                  @input="editing[m.name].default_conf = Number($event.target.value)"
+                />
+                <label class="form-label small mb-0">{{ $t('models.note') }}</label>
+                <textarea v-model="editing[m.name].note" class="form-control form-control-sm" rows="2" :placeholder="$t('models.notePlaceholder')" />
                 <div class="d-flex gap-2 mt-2">
                   <button type="button" class="btn btn-sm btn-primary" :disabled="busy[m.name]" @click="save(m, editing[m.name], true)">{{ $t('models.save') }}</button>
                   <button type="button" class="btn btn-sm btn-link" @click="toggleEdit(m)">{{ $t('review.cancel') }}</button>
                 </div>
               </div>
 
-              <!-- classes -->
-              <div v-if="m.classes && m.classes.length" class="mt-3">
-                <div class="small fw-semibold mb-1">{{ $t('modelRun.classes', { n: m.classes.length }) }}</div>
-                <div class="d-flex flex-wrap gap-1">
-                  <span v-for="c in (showAll[m.name] ? m.classes : m.classes.slice(0, 24))" :key="c" class="badge text-bg-light border">{{ c }}</span>
-                  <a v-if="m.classes.length > 24" href="#" class="small ms-1" @click.prevent="showAll = { ...showAll, [m.name]: !showAll[m.name] }">
-                    {{ showAll[m.name] ? $t('trash.hideItems') : $t('models.moreClasses', { n: m.classes.length - 24 }) }}
-                  </a>
+              <!-- usage and actions -->
+              <div class="card-foot mt-auto">
+                <div class="usage small">
+                  <template v-if="m.usage && m.usage.runs">
+                    <span :title="$t('models.runs', { n: m.usage.runs })"><i class="fa fa-play" /> {{ m.usage.runs }}</span>
+                    <span :title="$t('models.made', { n: m.usage.annotations.toLocaleString() })"><i class="fa fa-object-group" /> {{ m.usage.annotations.toLocaleString() }}</span>
+                    <span class="text-truncate" :title="$t('models.lastUsed', { time: when(m.usage.last_used), user: m.usage.last_user || '?' })">
+                      <i class="fa fa-clock-o" /> {{ ago(m.usage.last_used) }}
+                    </span>
+                  </template>
+                  <span v-else class="text-muted">{{ $t('models.neverUsed') }}</span>
+                </div>
+                <div v-if="data.can_manage" class="actions">
+                  <button type="button" class="btn btn-sm btn-light" :title="$t('models.edit')" @click="toggleEdit(m)"><i class="fa fa-pencil" /></button>
+                  <a class="btn btn-sm btn-light" :href="`${modelUrl(m.name)}/download`" :title="$t('models.download')"><i class="fa fa-download" /></a>
+                  <button type="button" class="btn btn-sm btn-light text-danger" :title="$t('models.remove')" @click="remove(m)"><i class="fa fa-trash-o" /></button>
                 </div>
               </div>
-
-              <!-- usage -->
-              <div v-if="m.usage" class="usage small mt-3">
-                <span><i class="fa fa-play" /> {{ $t('models.runs', { n: m.usage.runs }) }}</span>
-                <span><i class="fa fa-object-group" /> {{ $t('models.made', { n: m.usage.annotations.toLocaleString() }) }}</span>
-                <span v-if="m.usage.last_used">{{ $t('models.lastUsed', { time: when(m.usage.last_used), user: m.usage.last_user || '?' }) }}</span>
-                <span v-else class="text-muted">{{ $t('models.neverUsed') }}</span>
-                <span v-if="m.default_conf != null">{{ $t('models.defaultConf') }} {{ m.default_conf.toFixed(2) }}</span>
+              <div class="added small text-muted">
+                <template v-if="m.uploaded_by">{{ $t('models.uploadedBy', { user: m.uploaded_by, time: when(m.uploaded_at) }) }}</template>
+                <template v-else-if="m.modified">{{ $t('models.fileDate', { time: when(new Date(m.modified * 1000).toISOString()) }) }}</template>
               </div>
             </div>
           </div>
@@ -192,6 +243,16 @@
 <script>
 import axios from "axios";
 
+// how each kind of model looks: icon and colours (tag background / text)
+const TASK_LOOK = {
+  detect: { icon: "fa-square-o", bg: "#e7f1fd", fg: "#1c64c4" },
+  obb: { icon: "fa-clone", bg: "#f0ebfd", fg: "#6741d9" },
+  segment: { icon: "fa-object-ungroup", bg: "#e6f6f0", fg: "#0b7a55" },
+  pose: { icon: "fa-street-view", bg: "#fff2e3", fg: "#c25e00" },
+  classify: { icon: "fa-tag", bg: "#f1f3f5", fg: "#495057" },
+  other: { icon: "fa-cube", bg: "#f1f3f5", fg: "#495057" }
+};
+
 /** Uploaded YOLO / MediaPipe models: on / off, name, note, default confidence, usage, upload, download, delete. */
 export default {
   name: "Models",
@@ -199,12 +260,54 @@ export default {
     return {
       data: null, loading: false, file: null, uploading: false, uploadProgress: 0, editing: {}, busy: {}, showAll: {},
       // MediaPipe's official models (admins can add them from here)
-      catalog: null, showCatalog: false, installing: null
+      catalog: null, installing: null,
+      showAdd: false, addTab: "upload", dragOver: false,
+      search: "", taskFilter: "all", sourceFilter: "all"
     };
   },
   computed: {
     enabledCount() {
       return this.data ? this.data.models.filter(m => m.enabled).length : 0;
+    },
+    isGpu() {
+      return String((this.data && this.data.device) || "").startsWith("cuda");
+    },
+    totals() {
+      const models = (this.data && this.data.models) || [];
+      return {
+        runs: models.reduce((n, m) => n + ((m.usage && m.usage.runs) || 0), 0),
+        annotations: models.reduce((n, m) => n + ((m.usage && m.usage.annotations) || 0), 0)
+      };
+    },
+    taskFilters() {
+      const models = (this.data && this.data.models) || [];
+      const tasks = [...new Set(models.map(m => m.task).filter(Boolean))];
+      return [{ key: "all", label: this.$t("models.filterAll"), count: models.length },
+        ...tasks.map(t => ({ key: t, label: this.taskLabel(t), icon: TASK_LOOK[t] && TASK_LOOK[t].icon,
+          count: models.filter(m => m.task === t).length }))];
+    },
+    sourceFilters() {
+      const models = (this.data && this.data.models) || [];
+      const mp = models.filter(m => m.framework === "mediapipe").length;
+      const off = models.filter(m => !m.enabled).length;
+      // toggles next to the task chips: click again to show everything
+      const out = [];
+      if (mp && mp < models.length) {
+        out.push({ key: "yolo", label: "YOLO", count: models.length - mp }, { key: "mediapipe", label: "MediaPipe", count: mp });
+      }
+      if (off) out.push({ key: "off", label: this.$t("models.off"), count: off });
+      return out;
+    },
+    shown() {
+      const q = this.search.toLowerCase();
+      return ((this.data && this.data.models) || []).filter(m => {
+        if (this.taskFilter !== "all" && m.task !== this.taskFilter) return false;
+        if (this.sourceFilter === "mediapipe" && m.framework !== "mediapipe") return false;
+        if (this.sourceFilter === "yolo" && m.framework === "mediapipe") return false;
+        if (this.sourceFilter === "off" && m.enabled) return false;
+        if (!q) return true;
+        return [m.name, m.display_name, m.note, ...(m.classes || [])].some(v => String(v || "").toLowerCase().includes(q));
+      });
     },
     catalogGroups() {
       const groups = [];
@@ -217,6 +320,12 @@ export default {
     }
   },
   created() {
+    // #/models?add=1 (or add=official) opens "Add a model" at once
+    const add = this.$route && this.$route.query.add;
+    if (add) {
+      this.showAdd = true;
+      this.addTab = add === "official" ? "official" : "upload";
+    }
     this.load();
   },
   methods: {
@@ -254,6 +363,27 @@ export default {
       } finally {
         this.installing = null;
       }
+    },
+    /** the display name, else the file name without folder and extension */
+    title(m) {
+      if (m.display_name) return m.display_name;
+      const base = String(m.name).split("/").pop();
+      return base.replace(/\.(pt|task|tflite)$/i, "");
+    },
+    look(m) {
+      return TASK_LOOK[m.task] || TASK_LOOK.other;
+    },
+    ago(iso) {
+      if (!iso) return "-";
+      const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+      if (minutes < 60) return this.$t("models.ago.minutes", { n: Math.max(minutes, 1) });
+      if (minutes < 60 * 48) return this.$t("models.ago.hours", { n: Math.round(minutes / 60) });
+      return this.$t("models.ago.days", { n: Math.round(minutes / 1440) });
+    },
+    onDrop(e) {
+      this.dragOver = false;
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) this.file = f;
     },
     taskLabel(task) {
       const key = "modelRun.task." + task;
@@ -325,6 +455,7 @@ export default {
         if (!r) return;
         this.$toastr.success(this.$t("modelRun.uploaded", { name: r.data.model.name }));
         this.file = null;
+        this.showAdd = false;
         if (this.$refs.file) this.$refs.file.value = "";
         await this.load();
       } catch (error) {
@@ -341,39 +472,302 @@ export default {
 <style scoped>
 .models-page {
   text-align: left;
-}
-.model-card.off {
-  opacity: 0.7;
+  background: #f4f6f9;
 }
 .min-w-0 {
   min-width: 0;
 }
-.meta span + span::before,
-.usage span + span::before {
-  content: "·";
-  margin: 0 6px;
+
+/* server at a glance */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid #e6e9ef;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.stat-icon {
+  flex: 0 0 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+}
+.stat-icon.gpu { background: #e6f6ec; color: #2b8a3e; }
+.stat-icon.cpu { background: #f1f3f5; color: #495057; }
+.stat-icon.ok { background: #f3e8fd; color: #8e44c4; }
+.stat-icon.off { background: #f1f3f5; color: #adb5bd; }
+.stat-icon.models { background: #e7f1fd; color: #1c64c4; }
+.stat-icon.made { background: #fff2e3; color: #c25e00; }
+.stat-label {
+  font-size: 12px;
+  color: #868e96;
+}
+.stat-value {
+  font-weight: 600;
+  font-size: 15px;
+}
+@media (max-width: 480px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stat {
+    padding: 10px;
+    gap: 8px;
+  }
+  .stat-icon {
+    flex-basis: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+}
+.switch {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* add a model */
+.add-panel {
+  border: 1px solid #e6e9ef;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 2px dashed #ced4da;
+  border-radius: 10px;
+  padding: 22px 12px;
+  color: #495057;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.drop-zone:hover,
+.drop-zone.over {
+  border-color: #2a78d6;
+  background: #f3f8fe;
+}
+.drop-zone.chosen {
+  border-style: solid;
+  border-color: #2a78d6;
+}
+.mp-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0dcaf0;
+  margin-right: 2px;
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+}
+.catalog-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+/* search and filters */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.search {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.search .fa {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
   color: #adb5bd;
 }
+.search input {
+  padding-left: 30px;
+  border-radius: 999px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  border: 1px solid #dee2e6;
+  background: #fff;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 13px;
+  color: #495057;
+}
+.chip:hover {
+  border-color: #adb5bd;
+}
+.chip.active {
+  background: #212529;
+  border-color: #212529;
+  color: #fff;
+}
+.chip .count {
+  opacity: 0.6;
+  margin-left: 2px;
+}
+
+/* the models */
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.model-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e6e9ef;
+  border-radius: 12px;
+  padding: 14px 14px 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.model-card:hover {
+  border-color: #d0d7e2;
+  box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08);
+}
+.model-card.off {
+  background: #fafbfc;
+}
+.model-card.off .title,
+.model-card.off .task-icon {
+  opacity: 0.55;
+}
+.task-icon {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+.title {
+  font-weight: 600;
+  font-size: 15.5px;
+  line-height: 1.25;
+}
+.path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: #868e96;
+}
+.tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+.tag-yolo { background: #212529; color: #fff; }
+.tag-mp { background: #e3f8fc; color: #0b7285; }
+.tag-plain { background: #f1f3f5; color: #495057; font-weight: 500; }
+.tag-off { background: #f1f3f5; color: #868e96; }
 .note {
   white-space: pre-wrap;
-  background: #f8f9fa;
+  font-size: 13px;
+  color: #495057;
+  background: #f8f9fb;
   border-left: 3px solid #2a78d6;
-  padding: 4px 8px;
-  border-radius: 3px;
-  font-size: 0.875rem;
+  border-radius: 4px;
+  padding: 5px 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.classes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.cls {
+  font-size: 12px;
+  border: 1px solid #e9ecef;
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: #495057;
+  background: #fff;
 }
 .edit-box {
-  background: #f8f9fa;
-  border-radius: 6px;
+  background: #f8f9fb;
+  border-radius: 8px;
   padding: 10px;
 }
-.catalog-row {
-  padding: 4px 0;
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border-top: 1px solid #f1f3f5;
+  margin-top: 12px !important;
+  padding-top: 8px;
 }
 .usage {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
   color: #495057;
-  border-top: 1px solid #e9ecef;
-  padding-top: 8px;
+  margin-right: auto;
+}
+.usage .fa {
+  color: #adb5bd;
+}
+.actions {
+  display: flex;
+  gap: 2px;
+}
+.actions .btn {
+  width: 30px;
+  padding: 2px 0;
+  background: transparent;
+  border-color: transparent;
+  color: #6c757d;
+}
+.actions .btn:hover {
+  background: #f1f3f5;
+  color: #212529;
+}
+.actions .btn.text-danger:hover {
+  background: #fdecec;
+  color: #c92a2a !important;
+}
+.added {
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.empty {
+  text-align: center;
+  color: #868e96;
+  padding: 48px 0;
 }
 </style>

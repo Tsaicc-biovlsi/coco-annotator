@@ -1261,6 +1261,21 @@
     "lastUsed": "last {time} ({user})",
     "neverUsed": "never used",
     "saved": "Saved {name}",
+    "add": "Add a model",
+    "closeAdd": "Close",
+    "madeTotal": "Annotations made",
+    "uploadTab": "Upload a file",
+    "dropHere": "Drop a model file here, or click to choose one",
+    "search": "Search names, classes, notes…",
+    "filterAll": "All",
+    "noMatch": "No model matches",
+    "points": "{n} points",
+    "remove": "Delete",
+    "ago": {
+      "minutes": "{n} min ago",
+      "hours": "{n} h ago",
+      "days": "{n} days ago"
+    },
     "mediapipe": {
       "title": "MediaPipe official models",
       "show": "Show {n} models",

@@ -1396,6 +1396,21 @@
     "lastUsed": "上次 {time}（{user}）",
     "neverUsed": "還沒用過",
     "saved": "已儲存 {name}",
+    "add": "新增模型",
+    "closeAdd": "關閉",
+    "madeTotal": "模型產生的標註",
+    "uploadTab": "上傳檔案",
+    "dropHere": "把模型檔拖到這裡，或點一下選擇檔案",
+    "search": "搜尋名稱、類別、備註…",
+    "filterAll": "全部",
+    "noMatch": "沒有符合的模型",
+    "points": "{n} 點",
+    "remove": "刪除",
+    "ago": {
+      "minutes": "{n} 分鐘前",
+      "hours": "{n} 小時前",
+      "days": "{n} 天前"
+    },
     "mediapipe": {
       "title": "MediaPipe 官方模型",
       "show": "顯示 {n} 個模型",
