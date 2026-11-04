@@ -4,11 +4,13 @@
  *
  *   toast.success(message, title?, options?)   also error / info / warning
  *
- * Options (toastr names): timeOut, extendedTimeOut, closeButton, tapToDismiss,
+ * Options (toastr names): timeOut (default by type, see TIMEOUTS), extendedTimeOut, closeButton, tapToDismiss,
  * positionClass, onclick, progressBar. Text is always shown as plain text.
  */
+// how long a popup stays: short for "done", a little longer for problems
+const TIMEOUTS = { success: 2500, info: 3000, warning: 4000, error: 4000 };
+
 const DEFAULTS = {
-  timeOut: 5000,
   extendedTimeOut: 1000,
   closeButton: false,
   tapToDismiss: true,
@@ -36,7 +38,7 @@ function container(position) {
 }
 
 function show(type, message, title, opts) {
-  const o = { ...DEFAULTS, ...options, ...(opts || {}) };
+  const o = { ...DEFAULTS, timeOut: TIMEOUTS[type], ...options, ...(opts || {}) };
   const box = container(o.positionClass);
   const el = document.createElement("div");
   el.className = `toast toast-${type}`;

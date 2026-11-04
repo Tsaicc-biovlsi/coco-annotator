@@ -93,8 +93,8 @@ export default {
     /** goes away by itself (the bell keeps the list); a click opens the image */
     toastOptions(q, { mine = false, long = false } = {}) {
       return {
-        timeOut: long ? 15000 : 8000,
-        extendedTimeOut: 3000,
+        timeOut: long ? 6000 : 4000,
+        extendedTimeOut: 1500,
         closeButton: true,
         tapToDismiss: true,
         positionClass: "toast-bottom-right",
