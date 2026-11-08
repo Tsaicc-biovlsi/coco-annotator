@@ -62,6 +62,33 @@ class TrainRunModel(DynamicDocument):
         return out
 
 
+class EvalSetModel(DynamicDocument):
+    """The pictures evaluations used, fixed before they ran: the same for
+    every model chosen together, and what makes a result reproducible."""
+    id = SequenceField(primary_key=True)
+    export_id = IntField(required=True)
+    split = StringField(default='val')
+    task = StringField(default='detect')
+    run_ids = ListField(IntField(), default=list)
+    exclude_seen = BooleanField(default=False)
+    #: paths of the pictures in the export, with the objects of each
+    members = ListField(StringField(), default=list)
+    instances = ListField(IntField(), default=list)
+    #: identifies the pictures: equal = the same questions
+    fingerprint = StringField(default='')
+    part_images = IntField(default=0)
+    #: per run id: pictures of the part it was trained on, whether that is known
+    seen = DictField(default=dict)
+    seen_known = DictField(default=dict)
+    #: per run id: pictures of the list that were its own val part
+    selection = DictField(default=dict)
+    #: images, instances, negatives, classes, sources
+    composition = DictField(default=dict)
+    created_at = DateTimeField(default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    meta = {'collection': 'train_eval_set'}
+
+
 class EvalRunModel(DynamicDocument):
     """A finished training measured on (a part of) another export."""
     id = SequenceField(primary_key=True)
@@ -78,7 +105,11 @@ class EvalRunModel(DynamicDocument):
     dataset_names = ListField(StringField(), default=list)
     #: train, val or test
     split = StringField(default='val')
-    #: weights (best or last), imgsz, batch, exclude_seen
+    #: the pictures used (EvalSetModel); evaluations from before have none
+    set_id = IntField()
+    fingerprint = StringField(default='')
+    set_instances = IntField()
+    #: weights (best or last), imgsz, batch, exclude_seen, common_with (other runs)
     params = DictField(default=dict)
     status = StringField(default='queued')
     stop_requested = BooleanField(default=False)
@@ -112,7 +143,8 @@ class EvalRunModel(DynamicDocument):
             'export_id': self.export_id, 'dataset_names': list(self.dataset_names or []), 'split': self.split,
             'params': dict(self.params or {}), 'status': self.status, 'stop_requested': bool(self.stop_requested),
             'images': self.images, 'seen_images': self.seen_images, 'seen_known': bool(self.seen_known),
-            'evaluated_images': self.evaluated_images, 'metrics': dict(self.metrics or {}),
+            'evaluated_images': self.evaluated_images, 'set_id': self.set_id, 'fingerprint': self.fingerprint or '',
+            'set_instances': self.set_instances, 'metrics': dict(self.metrics or {}),
             'speed': dict(self.speed or {}), 'per_class': list(self.per_class or []), 'notes': dict(self.notes or {}),
             'error': self.error, 'created_at': iso(self.created_at), 'started_at': iso(self.started_at),
             'ended_at': iso(self.ended_at),

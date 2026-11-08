@@ -1,14 +1,16 @@
 """A finished training measured on another export (a new split, new data):
 queued here, run by this server's trainer. Needs the "train" permission."""
+import csv
+import io
 import os
 import re
 import shutil
 
-from flask import send_file
+from flask import Response, send_file
 from flask_login import current_user, login_required
 from flask_restx import Namespace, Resource, reqparse
 
-from database import EvalRunModel, ExportModel, TrainRunModel
+from database import DatasetModel, EvalRunModel, EvalSetModel, ExportModel, TrainRunModel
 from trainer import evaluate as ev_util
 from ..util import activity
 from .train import (_allowed, _best, _export_ok, _fitness_weights, _task_of, _trainer_alive, run_visible,
@@ -19,17 +21,21 @@ api = Namespace('evaluate', description='Measure a finished training on another 
 DONE_STATES = ('done', 'stopped')
 ACTIVE = ('queued', 'running')
 _PLOT = re.compile(r'^[\w.-]+\.(png|jpe?g)$', re.IGNORECASE)
+#: models one evaluation can compare (each is a job on the GPU)
+MAX_MODELS = 8
+#: file names sent with an evaluation's details (all of them: the download)
+PREVIEW_IMAGES = 100
 
 pick_args = reqparse.RequestParser()
-pick_args.add_argument('run_id', type=int, required=True, location='json')
+pick_args.add_argument('run_ids', type=list, required=True, location='json')
 pick_args.add_argument('export_id', type=int, required=True, location='json')
 pick_args.add_argument('split', default='val', location='json')
+pick_args.add_argument('exclude_seen', type=bool, default=False, location='json')
 
 create_args = pick_args.copy()
 create_args.add_argument('weights', default='best', location='json', help='best or last')
 create_args.add_argument('imgsz', type=int, location='json')
 create_args.add_argument('batch', type=int, default=16, location='json')
-create_args.add_argument('exclude_seen', type=bool, default=False, location='json')
 
 
 def _weights_of(run):
@@ -50,24 +56,50 @@ def _last_epoch(run):
 
 
 def _pick(args):
-    """(run, export, error): a finished run and an export the user may use,
-    of the same task, with images in that part."""
-    run = TrainRunModel.objects(id=args['run_id']).first()
-    if run is None or not run_visible(run) or run.status not in DONE_STATES or not _weights_of(run):
-        return None, None, 'Invalid training, or it has no trained model'
+    """(runs, export, error): finished runs of one task and an export the
+    user may use, of that task, with images in that part."""
+    try:
+        ids = list(dict.fromkeys(int(i) for i in args['run_ids'] or []))
+    except (TypeError, ValueError):
+        return None, None, 'Invalid training'
+    if not ids or len(ids) > MAX_MODELS:
+        return None, None, f'Choose 1 to {MAX_MODELS} trainings'
+    runs = []
+    for run_id in ids:
+        run = TrainRunModel.objects(id=run_id).first()
+        if run is None or not run_visible(run) or run.status not in DONE_STATES or not _weights_of(run):
+            return None, None, 'Invalid training, or it has no trained model'
+        runs.append(run)
+    if len({r.task for r in runs}) > 1:
+        return None, None, 'The trainings are of different tasks'
+    task = runs[0].task
     export = ExportModel.objects(id=args['export_id']).first()
     if export is None or not _export_ok(export) or not export.path or not os.path.isfile(export.path):
         return None, None, 'Invalid export'
-    if _task_of(export) != run.task:
-        return None, None, f'The model is a {run.task} model; the export is {_task_of(export)}'
-    if args.get('split') not in ev_util.PARTS or not ev_util.export_parts(export.path, run.task).get(args['split']):
+    if _task_of(export) != task:
+        return None, None, f'The model is a {task} model; the export is {_task_of(export)}'
+    if args.get('split') not in ev_util.PARTS or not ev_util.export_parts(export.path, task).get(args['split']):
         return None, None, f"The export has no {args.get('split')} images"
-    return run, export, None
+    return runs, export, None
 
 
-def _trained(run):
-    export = ExportModel.objects(id=run.export_id).first()
-    return ev_util.trained_on(run.task, export.path if export else None, run.id)
+def _dataset_names(export):
+    names = list(getattr(export, 'dataset_names', None) or [])
+    if names:
+        return names
+    dataset = DatasetModel.objects(id=export.dataset_id).only('name').first()
+    return [dataset.name] if dataset else []
+
+
+def _build(runs, export, split, exclude):
+    """The pictures these runs would be evaluated on (trainer.evaluate.build_set)."""
+    rows = []
+    for run in runs:
+        own = ExportModel.objects(id=run.export_id).first()
+        path = own.path if own else None
+        rows.append({'id': run.id, 'trained': ev_util.trained_on(run.task, path, run.id),
+                     'selected': ev_util.selected_on(run.task, path, run.id)})
+    return ev_util.build_set(runs[0].task, export.path, split, rows, exclude, _dataset_names(export))
 
 
 def _visible(evaluation, cache):
@@ -131,10 +163,17 @@ class EvalPreview(Resource):
         if not _allowed():
             return {'message': 'No permission to train models'}, 403
         args = pick_args.parse_args()
-        run, export, error = _pick(args)
+        runs, export, error = _pick(args)
         if error:
             return {'message': error}, 400
-        return ev_util.overlap(run.task, export.path, args['split'], _trained(run))
+        built = _build(runs, export, args['split'], bool(args.get('exclude_seen')))
+        known = all(built['seen_known'].values())
+        earlier = EvalRunModel.objects(export_id=export.id, split='test', status='done').count() if args['split'] == 'test' else 0
+        return {'images': built['part_images'], 'evaluated': len(built['members']), 'seen': built['seen_any'], 'known': known,
+                'per_run': [{'run_id': r.id, 'name': r.name, 'seen': built['seen'][str(r.id)],
+                             'known': built['seen_known'][str(r.id)], 'selection': built['selection'][str(r.id)]}
+                            for r in runs],
+                'composition': built['composition'], 'earlier_test_runs': earlier}
 
 
 @api.route('/')
@@ -156,42 +195,66 @@ class Evals(Resource):
         if not _allowed():
             return {'message': 'No permission to train models'}, 403
         args = create_args.parse_args()
-        run, export, error = _pick(args)
+        runs, export, error = _pick(args)
         if error:
             return {'message': error}, 400
         weights = args.get('weights') or 'best'
-        if weights not in _weights_of(run):
-            return {'message': f'This training has no {weights}.pt any more'}, 400
-        imgsz = int(args.get('imgsz') or (run.params or {}).get('imgsz') or 640)
-        imgsz = max(32, min(imgsz, 2048)) // 32 * 32
+        for run in runs:
+            if weights not in _weights_of(run):
+                return {'message': f'#{run.id} has no {weights}.pt any more'}, 400
+        exclude = bool(args.get('exclude_seen'))
+        built = _build(runs, export, args['split'], exclude)
+        if exclude and not all(built['seen_known'].values()):
+            unknown = [str(r.id) for r in runs if not built['seen_known'][str(r.id)]]
+            return {'message': f"What #{', #'.join(unknown)} trained on can no longer be read"}, 400
+        if not built['members']:
+            return {'message': 'Every image of this part was used in training: nothing is left'}, 400
+        image_set = EvalSetModel(
+            export_id=export.id, split=args['split'], task=runs[0].task, run_ids=[r.id for r in runs], exclude_seen=exclude,
+            members=built['members'], instances=built['instances'], fingerprint=built['fingerprint'],
+            part_images=built['part_images'], seen=built['seen'], seen_known=built['seen_known'],
+            selection=built['selection'], composition=built['composition'])
+        image_set.save()
+        names = _dataset_names(export)
+        imgsz_given = int(args.get('imgsz') or 0)
         batch = max(1, min(int(args.get('batch') or 16), 512))
-        # compared with the same epoch of the training
-        if weights == 'last':
-            compare = _last_epoch(run)
-        else:
-            compare = _best(run, _fitness_weights()) or {}
-        names = list(getattr(export, 'dataset_names', None) or [])
-        if not names:
-            from database import DatasetModel
-            dataset = DatasetModel.objects(id=export.dataset_id).only('name').first()
-            names = [dataset.name] if dataset else []
-        evaluation = EvalRunModel(
-            creator=current_user.username, run_id=run.id, run_name=run.name, model_name=run.model_name,
-            task=run.task, train_best={'epoch': compare.get('epoch'), 'metrics': compare.get('metrics') or {}},
-            export_id=export.id, dataset_id=export.dataset_id, dataset_names=names, split=args['split'],
-            params={'weights': weights, 'imgsz': imgsz, 'batch': batch,
-                    'exclude_seen': bool(args.get('exclude_seen'))})
-        evaluation.save()
-        activity.record('train', current_user, dataset_id=export.dataset_id,
-                        detail={'evaluation': evaluation.id, 'run': run.id, 'export_id': export.id,
-                                'split': args['split'], 'weights': weights},
-                        text=f"{run.name} evaluate {args['split']}")
-        return evaluation.to_dict()
+        weights_table = _fitness_weights()
+        created = []
+        for run in runs:
+            imgsz = imgsz_given or int((run.params or {}).get('imgsz') or 640)
+            imgsz = max(32, min(imgsz, 2048)) // 32 * 32
+            # compared with the same epoch of the training
+            compare = _last_epoch(run) if weights == 'last' else (_best(run, weights_table) or {})
+            evaluation = EvalRunModel(
+                creator=current_user.username, run_id=run.id, run_name=run.name, model_name=run.model_name,
+                task=run.task, train_best={'epoch': compare.get('epoch'), 'metrics': compare.get('metrics') or {}},
+                export_id=export.id, dataset_id=export.dataset_id, dataset_names=names, split=args['split'],
+                set_id=image_set.id, fingerprint=built['fingerprint'], set_instances=sum(built['instances']),
+                images=built['part_images'], seen_images=built['seen'][str(run.id)],
+                seen_known=built['seen_known'][str(run.id)], evaluated_images=len(built['members']),
+                params={'weights': weights, 'imgsz': imgsz, 'batch': batch, 'exclude_seen': exclude,
+                        'common_with': [r.id for r in runs if r.id != run.id]})
+            evaluation.save()
+            created.append(evaluation)
+            activity.record('train', current_user, dataset_id=export.dataset_id,
+                            detail={'evaluation': evaluation.id, 'run': run.id, 'export_id': export.id,
+                                    'split': args['split'], 'weights': weights, 'images': len(built['members'])},
+                            text=f"{run.name} evaluate {args['split']}")
+        return {'evaluations': [e.to_dict() for e in created]}
 
 
 def _get(eval_id):
     evaluation = EvalRunModel.objects(id=eval_id).first()
     return evaluation if evaluation is not None and _visible(evaluation, {}) else None
+
+
+def _set_of(evaluation):
+    return EvalSetModel.objects(id=evaluation.set_id).first() if evaluation.set_id else None
+
+
+def _spreadsheet_safe(text):
+    """A file name must not run as a formula when the CSV is opened."""
+    return "'" + text if text[:1] in ('=', '+', '-', '@') else text
 
 
 def _may_change(evaluation):
@@ -209,7 +272,14 @@ class Eval(Resource):
         evaluation = _get(eval_id)
         if evaluation is None:
             return {'message': 'Invalid evaluation'}, 400
-        return {**evaluation.to_dict(), 'log_tail': evaluation.log_tail or '', 'plots': _plots(evaluation)}
+        image_set = _set_of(evaluation)
+        out = {**evaluation.to_dict(), 'log_tail': evaluation.log_tail or '', 'plots': _plots(evaluation)}
+        if image_set is not None:
+            out['image_set'] = {
+                'total': len(image_set.members), 'preview': image_set.members[:PREVIEW_IMAGES],
+                'composition': dict(image_set.composition or {}),
+                'selection': (image_set.selection or {}).get(str(evaluation.run_id), 0)}
+        return out
 
     @login_required
     def delete(self, eval_id):
@@ -224,7 +294,10 @@ class Eval(Resource):
         if evaluation.status in ACTIVE:
             return {'message': 'Stop it first'}, 400
         shutil.rmtree(ev_util.eval_dir(evaluation.id), ignore_errors=True)
+        set_id = evaluation.set_id
         evaluation.delete()
+        if set_id and not EvalRunModel.objects(set_id=set_id).count():
+            EvalSetModel.objects(id=set_id).delete()
         return {'success': True}
 
 
@@ -249,6 +322,41 @@ class EvalStop(Resource):
             if not _trainer_alive(evaluation.worker):  # nothing will stop it
                 evaluation.update(set__status='stopped', set__ended_at=now, set__error='its trainer was not running')
         return {'success': True}
+
+
+image_list_args = reqparse.RequestParser()
+image_list_args.add_argument('format', default='txt', location='args', help='txt or csv')
+
+
+@api.route('/<int:eval_id>/images')
+class EvalImages(Resource):
+
+    @api.expect(image_list_args)
+    @login_required
+    def get(self, eval_id):
+        """ The pictures it used: txt (for Ultralytics, one path per line,
+        next to the unzipped export) or csv """
+        if not _allowed():
+            return {'message': 'No permission to train models'}, 403
+        evaluation = _get(eval_id)
+        image_set = _set_of(evaluation) if evaluation is not None else None
+        if image_set is None:
+            return {'message': 'This evaluation has no image list'}, 404
+        kind = image_list_args.parse_args()['format']
+        if kind not in ('txt', 'csv'):
+            return {'message': 'txt or csv'}, 400
+        members = list(image_set.members)
+        if kind == 'txt':
+            body, mimetype = ''.join(f'./{m}\n' for m in members), 'text/plain; charset=utf-8'
+        else:
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(['file_name', 'path', 'instances'])
+            for member, count in zip(members, image_set.instances):
+                writer.writerow([_spreadsheet_safe(os.path.basename(member)), _spreadsheet_safe(member), count])
+            body, mimetype = '\ufeff' + out.getvalue(), 'text/csv; charset=utf-8'
+        name = f'eval-{evaluation.id}-{evaluation.split}-{len(members)}.{kind}'
+        return Response(body, mimetype=mimetype, headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
 
 @api.route('/<int:eval_id>/files/<string:name>')

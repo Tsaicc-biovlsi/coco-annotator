@@ -21,17 +21,23 @@
           <div v-else-if="trainer.training" class="note warn mb-3"><i class="fa fa-clock-o" /> <div>{{ $t('trainEval.trainerBusy') }}</div></div>
 
           <section class="panel mb-3">
-            <div class="panel-head"><span class="step">1</span> {{ $t('trainEval.pickRun') }}</div>
+            <div class="panel-head"><span class="step">1</span> {{ $t('trainEval.pickRuns') }}</div>
             <div v-if="!runs.length" class="text-muted small">{{ $t('trainEval.noRuns') }}</div>
             <template v-else>
-              <select v-model.number="runId" class="form-select form-select-sm">
-                <option v-for="r in runs" :key="r.id" :value="r.id">{{ runLabel(r) }}</option>
-              </select>
-              <div v-if="run" class="option-help">{{ $t('trainEval.trainedOn', { names: run.dataset_names.join(' + '), model: run.label || '—' }) }}</div>
+              <div class="run-list">
+                <label v-for="r in runs" :key="r.id" class="run-item" :class="{ off: runDisabled(r), on: selected.includes(r.id) }">
+                  <input v-model="selected" type="checkbox" class="form-check-input" :value="r.id" :disabled="runDisabled(r)" />
+                  <span class="min-w-0">
+                    <b>#{{ r.id }} {{ r.name }}</b>
+                    <span class="text-muted small"> · {{ r.task }} · {{ r.label }} · {{ r.dataset_names.join(' + ') }}<template v-if="r.ended_at"> · {{ r.ended_at.slice(0, 10) }}</template></span>
+                  </span>
+                </label>
+              </div>
+              <div class="option-help">{{ selected.length > 1 ? $t('trainEval.commonHint', { n: selected.length }) : $t('trainEval.pickRunsHint') }}</div>
               <div v-if="run" class="mt-3">
                 <div class="option-label">{{ $t('trainEval.weights') }}</div>
                 <div class="btn-group btn-group-sm" role="group">
-                  <template v-for="w in run.weights" :key="w">
+                  <template v-for="w in commonWeights" :key="w">
                     <input :id="`evalWeights${w}`" v-model="weights" type="radio" :value="w" class="btn-check" />
                     <label class="btn btn-outline-primary" :for="`evalWeights${w}`">{{ weightLabel(w) }}</label>
                   </template>
@@ -58,20 +64,38 @@
                 </div>
               </div>
 
-              <div v-if="preview && preview.seen" class="note warn mt-3">
-                <i class="fa fa-exclamation-triangle" />
-                <div>
-                  {{ $t('trainEval.seenWarning', { seen: preview.seen.toLocaleString(), images: preview.images.toLocaleString(), pct: Math.round(100 * preview.seen / preview.images) }) }}
-                  <div class="form-check form-switch mt-1 mb-0">
-                    <input id="evalExclude" v-model="excludeSeen" type="checkbox" class="form-check-input" role="switch" :disabled="preview.seen >= preview.images" />
-                    <label class="form-check-label" for="evalExclude">
-                      {{ preview.seen >= preview.images ? $t('trainEval.allSeen') : $t('trainEval.exclude', { n: (preview.images - preview.seen).toLocaleString() }) }}
-                    </label>
+              <template v-if="preview">
+                <div v-if="preview.seen" class="note warn mt-3">
+                  <i class="fa fa-exclamation-triangle" />
+                  <div>
+                    {{ $t(selected.length > 1 ? 'trainEval.seenWarningAny' : 'trainEval.seenWarning', { seen: preview.seen.toLocaleString(), images: preview.images.toLocaleString(), pct: Math.round(100 * preview.seen / preview.images) }) }}
+                    <div v-if="selected.length > 1" class="per-run">
+                      <div v-for="r in preview.per_run" :key="r.run_id">#{{ r.run_id }} {{ r.name }}：{{ r.known ? $t('trainEval.imagesN', { n: r.seen.toLocaleString() }) : $t('trainEval.unknown') }}</div>
+                    </div>
+                    <div class="form-check form-switch mt-1 mb-0">
+                      <input id="evalExclude" v-model="excludeSeen" type="checkbox" class="form-check-input" role="switch" :disabled="!preview.known || preview.seen >= preview.images" />
+                      <label class="form-check-label" for="evalExclude">
+                        {{ preview.seen >= preview.images ? $t('trainEval.allSeen') : $t(selected.length > 1 ? 'trainEval.excludeAny' : 'trainEval.exclude', { n: (preview.images - preview.seen).toLocaleString() }) }}
+                      </label>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div v-else-if="preview && preview.known" class="note ok mt-3"><i class="fa fa-check-circle" /> <div>{{ $t('trainEval.noneSeen') }}</div></div>
-              <div v-else-if="preview" class="note mt-3"><i class="fa fa-question-circle" /> <div>{{ $t('trainEval.seenUnknown') }}</div></div>
+                <div v-else-if="preview.known" class="note ok mt-3"><i class="fa fa-check-circle" /> <div>{{ $t('trainEval.noneSeen') }}</div></div>
+                <div v-if="!preview.known" class="note mt-3"><i class="fa fa-question-circle" /> <div>{{ $t('trainEval.seenUnknown') }}</div></div>
+
+                <div v-for="r in selectionWarnings" :key="r.run_id" class="note warn mt-2">
+                  <i class="fa fa-balance-scale" />
+                  <div>{{ $t('trainEval.selectionWarning', { id: r.run_id, n: r.selection.toLocaleString(), total: preview.evaluated.toLocaleString() }) }}</div>
+                </div>
+                <div v-if="preview.earlier_test_runs" class="note warn mt-2">
+                  <i class="fa fa-history" /> <div>{{ $t('trainEval.testUsedBefore', { n: preview.earlier_test_runs }) }}</div>
+                </div>
+
+                <details class="mt-3">
+                  <summary class="fw-semibold small">{{ $t('trainEval.composition', { n: preview.evaluated.toLocaleString() }) }}</summary>
+                  <EvalComposition :composition="preview.composition" class="mt-2" />
+                </details>
+              </template>
 
               <div class="settings mt-3">
                 <div>
@@ -93,10 +117,13 @@
             </button>
           </div>
 
-          <h5 class="fw-semibold mb-2">{{ $t('trainEval.history') }}</h5>
+          <EvalCompare v-if="comparing.length >= 2" :evaluations="comparing" class="mb-3" @close="compare = []" />
+
+          <h5 class="fw-semibold mb-2">{{ $t('trainEval.history') }} <span class="text-muted fw-normal small">{{ $t('trainEval.compareHint') }}</span></h5>
           <div v-if="!evaluations.length" class="text-muted small">{{ $t('trainEval.none') }}</div>
           <div v-for="e in evaluations" :key="e.id" class="panel mb-2 eval-row">
             <div class="eval-head" role="button" tabindex="0" @click="toggle(e)" @keyup.enter="toggle(e)">
+              <input v-model="compare" type="checkbox" class="form-check-input" :value="e.id" :aria-label="$t('trainEval.compareOne', { id: e.id })" @click.stop @keyup.enter.stop />
               <span class="badge" :class="statusClass(e.status)">{{ $t(`trainEval.status.${e.status}`) }}</span>
               <span class="fw-semibold">#{{ e.id }} {{ e.run_name }}</span>
               <span class="text-muted small">{{ e.params.weights || 'best' }}.pt → {{ e.dataset_names.join(' + ') }} · {{ e.split }} · {{ $t('trainEval.imagesN', { n: (e.evaluated_images || e.images || 0).toLocaleString() }) }}</span>
@@ -145,6 +172,24 @@
               </template>
 
               <template v-if="detail && detail.id === e.id">
+                <div v-if="detail.image_set && detail.image_set.selection" class="note warn mb-2">
+                  <i class="fa fa-balance-scale" />
+                  <div>{{ $t('trainEval.selectionWarning', { id: e.run_id, n: detail.image_set.selection.toLocaleString(), total: detail.image_set.total.toLocaleString() }) }}</div>
+                </div>
+                <details v-if="detail.image_set" class="mb-3">
+                  <summary class="fw-semibold small">{{ $t('trainEval.composition', { n: detail.image_set.total.toLocaleString() }) }}</summary>
+                  <EvalComposition :composition="detail.image_set.composition" class="mt-2" />
+                </details>
+                <details v-if="detail.image_set" class="mb-3">
+                  <summary class="fw-semibold small">{{ $t('trainEval.imageList', { n: detail.image_set.total.toLocaleString() }) }}</summary>
+                  <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                    <a class="btn btn-sm btn-outline-secondary" :href="`${apiBase}/${e.id}/images?format=txt`" download><i class="fa fa-download" /> txt</a>
+                    <a class="btn btn-sm btn-outline-secondary" :href="`${apiBase}/${e.id}/images?format=csv`" download><i class="fa fa-download" /> csv</a>
+                    <span class="small text-muted">{{ $t('trainEval.imageListHint') }}</span>
+                  </div>
+                  <pre class="names">{{ detail.image_set.preview.join('\n') }}</pre>
+                  <div v-if="detail.image_set.total > detail.image_set.preview.length" class="small text-muted">{{ $t('trainEval.imageListMore', { n: detail.image_set.preview.length, total: detail.image_set.total.toLocaleString() }) }}</div>
+                </details>
                 <template v-if="detail.plots.length">
                   <div class="fw-semibold small mb-1">{{ $t('trainEval.plots') }}</div>
                   <div class="plots mb-3">
@@ -197,10 +242,12 @@
 
 <script>
 import axios from "axios";
+import EvalCompare from "@/components/EvalCompare.vue";
+import EvalComposition from "@/components/EvalComposition.vue";
+import { metricRows } from "@/components/evalMetrics";
 
 const POLL_MS = 3000;
-const GROUPS = { B: "Box", M: "Mask", P: "Pose" };
-const METRICS = { precision: "Precision", recall: "Recall", mAP50: "mAP50", "mAP50-95": "mAP50-95" };
+const MAX_MODELS = 8;
 const API = "/api/evaluate";
 
 function errorText(error) {
@@ -210,18 +257,37 @@ function errorText(error) {
 /** One finished training measured on (a part of) another export. */
 export default {
   name: "TrainEval",
+  components: { EvalCompare, EvalComposition },
   data() {
     return {
       loading: true, denied: "", starting: false,
       runs: [], exports: [], trainer: { alive: true, training: false },
-      runId: null, weights: "best", exportId: null, split: "val", imgsz: 640, batch: 16, excludeSeen: false,
+      apiBase: API, selected: [], compare: [], weights: "best", exportId: null, split: "val", imgsz: 640, batch: 16, excludeSeen: false,
       preview: null, previewRequest: 0,
       evaluations: [], openId: null, detail: null, lightbox: null, confirmRemove: null, timer: null
     };
   },
   computed: {
+    runId() {
+      return this.selected.length ? this.selected[0] : null;
+    },
+    /** the first one chosen: the others must be of its task */
     run() {
       return this.runs.find(r => r.id === this.runId) || null;
+    },
+    chosenRuns() {
+      return this.selected.map(id => this.runs.find(r => r.id === id)).filter(Boolean);
+    },
+    /** best / last: what every chosen run still has */
+    commonWeights() {
+      const all = this.chosenRuns.map(r => r.weights);
+      return all.length ? all[0].filter(w => all.every(list => list.includes(w))) : [];
+    },
+    comparing() {
+      return this.compare.map(id => this.evaluations.find(e => e.id === id)).filter(Boolean);
+    },
+    selectionWarnings() {
+      return ((this.preview && this.preview.per_run) || []).filter(r => r.selection);
     },
     taskExports() {
       return this.run ? this.exports.filter(e => e.task === this.run.task) : [];
@@ -230,7 +296,7 @@ export default {
       return this.taskExports.find(e => e.id === this.exportId) || null;
     },
     canStart() {
-      return !!(this.run && this.run.weights.includes(this.weights) && this.chosenExport
+      return !!(this.run && this.commonWeights.includes(this.weights) && this.chosenExport
         && this.chosenExport.parts[this.split] && this.trainer.alive);
     },
     orderedPlots() {
@@ -238,20 +304,27 @@ export default {
       return [...((this.detail && this.detail.plots) || [])].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     },
     pickKey() {
-      return `${this.runId}|${this.exportId}|${this.split}`;
+      return `${this.selected.join(",")}|${this.exportId}|${this.split}`;
     }
   },
   watch: {
     runId() {
       if (this.run && this.run.imgsz) this.imgsz = this.run.imgsz;
-      if (this.run && !this.run.weights.includes(this.weights)) this.weights = this.run.weights[0];
       if (!this.chosenExport) this.exportId = this.taskExports.length ? this.taskExports[0].id : null;
     },
     exportId() {
       const parts = this.chosenExport ? this.chosenExport.parts : {};
       if (!parts[this.split]) this.split = parts.val ? "val" : Object.keys(parts)[0] || "val";
     },
+    commonWeights(list) {
+      if (list.length && !list.includes(this.weights)) this.weights = list[0];
+    },
     pickKey() {
+      // chosen together, they share what none of them was trained on
+      this.excludeSeen = this.selected.length > 1;
+      this.loadPreview();
+    },
+    excludeSeen() {
       this.loadPreview();
     }
   },
@@ -272,7 +345,8 @@ export default {
         this.trainer = options.data.trainer;
         this.evaluations = list.data.evaluations;
         const wanted = Number(this.$route.query.run);
-        this.runId = (this.runs.find(r => r.id === wanted) || this.runs[0] || {}).id || null;
+        const first = this.runs.find(r => r.id === wanted) || this.runs[0];
+        this.selected = first ? [first.id] : [];
         this.schedule();
       } catch (error) {
         this.denied = errorText(error);
@@ -311,10 +385,9 @@ export default {
     async loadPreview() {
       const request = ++this.previewRequest;
       this.preview = null;
-      this.excludeSeen = false;
       if (!this.run || !this.chosenExport || !this.chosenExport.parts[this.split]) return;
       try {
-        const { data } = await axios.post(`${API}/preview`, { run_id: this.runId, export_id: this.exportId, split: this.split });
+        const { data } = await axios.post(`${API}/preview`, { run_ids: this.selected, export_id: this.exportId, split: this.split, exclude_seen: this.excludeSeen });
         if (request === this.previewRequest) this.preview = data;
       } catch (error) {
         if (request === this.previewRequest) this.$toastr.error(errorText(error));
@@ -324,12 +397,16 @@ export default {
       this.starting = true;
       try {
         const { data } = await axios.post(`${API}/`, {
-          run_id: this.runId, weights: this.weights, export_id: this.exportId, split: this.split,
+          run_ids: this.selected, weights: this.weights, export_id: this.exportId, split: this.split,
           imgsz: this.imgsz, batch: this.batch, exclude_seen: this.excludeSeen
         });
-        this.evaluations.unshift(data);
-        this.openId = data.id;
-        await this.loadDetail(data.id);
+        this.evaluations.unshift(...[...data.evaluations].reverse());
+        if (data.evaluations.length > 1) {
+          this.compare = data.evaluations.map(e => e.id);
+        } else {
+          this.openId = data.evaluations[0].id;
+          await this.loadDetail(this.openId);
+        }
         this.schedule();
       } catch (error) {
         this.$toastr.error(errorText(error));
@@ -380,11 +457,11 @@ export default {
         this.$toastr.error(errorText(error));
       }
     },
-    runLabel(r) {
-      const when = r.ended_at ? r.ended_at.slice(0, 10) : "";
-      return `#${r.id} ${r.name} · ${r.task} · ${r.label} · ${when}`;
+    runDisabled(r) {
+      return !this.selected.includes(r.id) && (!!this.run && r.task !== this.run.task || this.selected.length >= MAX_MODELS);
     },
     weightLabel(w) {
+      if (this.selected.length > 1) return `${w}.pt`;
       const n = w === "last" ? this.run.last_epoch : this.run.best && this.run.best.epoch;
       return n ? this.$t("trainEval.weightEpoch", { name: w, n }) : `${w}.pt`;
     },
@@ -395,23 +472,9 @@ export default {
     statusClass(status) {
       return { queued: "text-bg-secondary", running: "text-bg-primary", done: "text-bg-success", failed: "text-bg-danger", stopped: "text-bg-warning" }[status];
     },
-    /** results of Ultralytics, with what the same metric was while training */
-    metricRows(e) {
-      const train = (e.train_best && e.train_best.metrics) || {};
-      const out = [];
-      for (const [key, value] of Object.entries(e.metrics || {})) {
-        if (value == null) continue;
-        let label = null;
-        const match = key.match(/^metrics\/(.+)\(([BMP])\)$/);
-        if (match && METRICS[match[1]]) label = `${METRICS[match[1]]} · ${GROUPS[match[2]]}`;
-        else if (key === "metrics/accuracy_top1") label = "Top-1";
-        else if (key === "metrics/accuracy_top5") label = "Top-5";
-        if (label) out.push({ key, label, value, train: train[key] });
-      }
-      return out;
-    },
+    metricRows,
     headline(e) {
-      const rows = this.metricRows(e);
+      const rows = metricRows(e);
       const main = rows.find(m => /mAP50-95/.test(m.key)) || rows[0];
       return main ? `${main.label} ${this.num(main.value)}` : "";
     },
@@ -474,6 +537,45 @@ export default {
   font-size: 12px;
   color: #868e96;
   margin-top: 6px;
+}
+.run-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid #edf0f4;
+  border-radius: 8px;
+}
+.run-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #f1f3f5;
+  cursor: pointer;
+  margin: 0;
+}
+.run-item:last-child {
+  border-bottom: 0;
+}
+.run-item.on {
+  background: #f3f8fe;
+}
+.run-item.off {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.per-run {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.names {
+  background: #f8f9fb;
+  border: 1px solid #edf0f4;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 8px 0 4px;
+  font-size: 11px;
+  max-height: 180px;
+  overflow: auto;
 }
 .settings {
   display: flex;

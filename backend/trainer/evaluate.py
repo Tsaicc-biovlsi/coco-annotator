@@ -9,6 +9,7 @@ on, which makes the numbers look better than they are: they are counted by
 file name (exports name them the same way), and can be left out.
 """
 import datetime
+import hashlib
 import json
 import logging
 import math
@@ -114,32 +115,121 @@ def export_parts(path, task):
     return {part: len(members[part]) for part in PARTS if members.get(part)}
 
 
+def _run_members(task, export_path, run_id):
+    """A training's data, as image_members; None when it cannot be read any more."""
+    if export_path and os.path.isfile(export_path):
+        with zipfile.ZipFile(export_path) as zf:
+            return image_members(zf.namelist(), task)
+    root = os.path.join(work_dir(run_id), "data") if run_id else ""
+    if not root or not os.path.isdir(root):
+        return None
+    found = [os.path.relpath(os.path.join(folder, f), root) for folder, _, files in os.walk(root) for f in files]
+    return image_members(found, task)
+
+
 def trained_on(task, export_path, run_id=None):
     """The pictures a training learned from (its train part), as seen_key;
     None when that cannot be known any more (export and data both gone)."""
-    if export_path and os.path.isfile(export_path):
-        with zipfile.ZipFile(export_path) as zf:
-            members = image_members(zf.namelist(), task)
-    else:
-        root = os.path.join(work_dir(run_id), "data") if run_id else ""
-        if not root or not os.path.isdir(root):
-            return None
-        found = [os.path.relpath(os.path.join(folder, f), root) for folder, _, files in os.walk(root) for f in files]
-        members = image_members(found, task)
+    members = _run_members(task, export_path, run_id)
+    if members is None:
+        return None
     return {seen_key(p) for p in members.get("train", []) + members.get("", [])}
 
 
+def selected_on(task, export_path, run_id=None):
+    """The pictures of its val part: not learned from, but they chose its
+    best epoch and when it stopped. None when that cannot be known."""
+    members = _run_members(task, export_path, run_id)
+    if members is None:
+        return None
+    return {seen_key(p) for p in members.get("val", [])}
+
+
 def count_seen(names, seen):
-    """How many of these image paths the model was trained on."""
+    """How many of these image paths are in this set of seen_key."""
     return sum(1 for n in names if seen_key(n) in seen)
 
 
-def overlap(task, path, part, trained):
-    """{images, seen, known} of one part of an export."""
+def _label_of(member):
+    return member.replace("/images/", "/labels/").rsplit(".", 1)[0] + ".txt"
+
+
+def _read_instances(zf, members, task):
+    """{member: [class of each object]}. YOLO: class numbers of its label
+    file; classify: the picture's class folder."""
+    if task == "classify":
+        return {m: [m.split("/")[-2]] for m in members}
+    known = set(zf.namelist())
+    out = {}
+    for m in members:
+        label = _label_of(m)
+        lines = zf.read(label).decode("utf-8", "replace").splitlines() if label in known else []
+        out[m] = [int(x.split(" ", 1)[0]) for x in lines if x.strip()]
+    return out
+
+
+def _sources(members, prefixes, runs):
+    """Pictures per dataset (their file names start with its name), and for
+    which models that dataset is new (none of its pictures were trained on)."""
+    counts = {}
+    for m in members:
+        key = seen_key(m)
+        prefix = next((p for p in prefixes if key.startswith(p)), "")
+        counts[prefix] = counts.get(prefix, 0) + 1
+    out = []
+    for prefix, n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        new_for = [r["id"] for r in runs if prefix and r["trained"] is not None
+                   and not any(k.startswith(prefix) for k in r["trained"])]
+        out.append({"name": prefixes.get(prefix, ""), "images": n, "new_for": new_for})
+    return out
+
+
+def composition(per_image, names, prefixes, runs):
+    """What the pictures hold: objects per class, pictures without any
+    (negatives), and the datasets they come from."""
+    classes = {}
+    for objects in per_image.values():
+        for c in objects:
+            row = classes.setdefault(c, {"images": 0, "instances": 0})
+            row["instances"] += 1
+        for c in set(objects):
+            classes[c]["images"] += 1
+    # numbers of data.yaml (classes without objects listed too); classify: folder names
+    order = list(range(len(names))) + sorted(c for c in classes if c >= len(names)) if names else sorted(classes)
+    rows = [{"name": names[c] if names and c < len(names) else str(c),
+             **classes.get(c, {"images": 0, "instances": 0})} for c in order]
+    return {"images": len(per_image), "instances": sum(len(o) for o in per_image.values()),
+            "negatives": sum(1 for o in per_image.values() if not o), "classes": rows,
+            "sources": _sources(per_image, prefixes, runs)}
+
+
+def build_set(task, path, part, runs, exclude, dataset_names=()):
+    """The pictures an evaluation uses, fixed before it runs, the same for
+    every model chosen with it. ``runs``: [{id, trained, selected}] (sets of
+    seen_key, None when unknown). ``exclude``: without what any of them was
+    trained on."""
+    from geometry.yolo_format import safe_prefix
     with zipfile.ZipFile(path) as zf:
-        names = image_members(zf.namelist(), task).get(part, [])
-    return {"images": len(names), "seen": count_seen(names, trained) if trained is not None else 0,
-            "known": trained is not None}
+        all_members = image_members(zf.namelist(), task).get(part, [])
+        trained = [r["trained"] for r in runs if r["trained"] is not None]
+        union = set().union(*trained) if trained else set()
+        members = sorted(m for m in all_members if not (exclude and seen_key(m) in union))
+        per_image = _read_instances(zf, members, task)
+        names = []
+        if task != "classify" and "data.yaml" in zf.namelist():
+            names = [str(n) for n in _as_list((yaml.safe_load(zf.read("data.yaml")) or {}).get("names"))]
+    # longest first: pharmacy_0121_ before pharmacy_
+    prefixes = {safe_prefix(n): n for n in sorted(dataset_names, key=len, reverse=True)}
+    prefixes.pop("", None)
+    digest = hashlib.sha256("\n".join(sorted(seen_key(m) for m in members)).encode("utf-8")).hexdigest()[:16]
+    return {
+        "members": members, "instances": [len(per_image[m]) for m in members], "part_images": len(all_members),
+        "seen": {str(r["id"]): count_seen(all_members, r["trained"] or set()) for r in runs},
+        "seen_any": count_seen(all_members, union),
+        "seen_known": {str(r["id"]): r["trained"] is not None for r in runs},
+        "selection": {str(r["id"]): count_seen(members, r["selected"] or set()) for r in runs},
+        "composition": composition(per_image, names, prefixes, runs), "fingerprint": digest,
+    }
 
 
 def unpack_part(path, dest, part, task):
@@ -185,11 +275,12 @@ def _part_images(folder, task):
             yield os.path.join(images, f), os.path.join(folder, "labels", os.path.splitext(f)[0] + ".txt")
 
 
-def drop_seen(folder, task, seen):
-    """Removes the pictures the model was trained on; how many are left."""
+def keep_only(folder, task, members):
+    """Removes every picture not in the evaluation's list; how many are left."""
+    wanted = {os.path.basename(m) for m in members}
     left = 0
     for image, label in list(_part_images(folder, task)):
-        if seen_key(image) not in seen:
+        if os.path.basename(image) in wanted:
             left += 1
             continue
         os.remove(image)
@@ -358,7 +449,7 @@ def build_command(config_path):
 
 
 def _prepare(ev, work):
-    """Unpacks the part and leaves out what was asked; (config, what it counted)."""
+    """Unpacks the part and leaves only the evaluation's pictures; its config."""
     db = _db()
     export = db.ExportModel.objects(id=ev.export_id).first()
     if export is None or not export.path or not os.path.isfile(export.path):
@@ -367,23 +458,17 @@ def _prepare(ev, work):
     model = os.path.join(models_dir(), ev.model_name or "")
     if not use_last and (not ev.model_name or not os.path.isfile(model)):
         raise Refused("the trained model file no longer exists")
-    run = db.TrainRunModel.objects(id=ev.run_id).first()
-    run_export = db.ExportModel.objects(id=run.export_id).first() if run else None
-    trained = trained_on(ev.task, run_export.path if run_export else None, ev.run_id)
     root = os.path.join(work, "data")
     folder = unpack_part(export.path, root, ev.split, ev.task)
     if use_last:
         model = last_model(ev.run_id, root)  # in the unpacked folder: removed with it
-    names = [image for image, _ in _part_images(folder, ev.task)]
-    counted = {"images": len(names), "seen_images": count_seen(names, trained or set()),
-               "seen_known": trained is not None, "evaluated_images": len(names)}
-    if (ev.params or {}).get("exclude_seen") and trained:
-        counted["evaluated_images"] = drop_seen(folder, ev.task, trained)
-        if not counted["evaluated_images"]:
-            raise Refused("every image of this part was used to train the model: nothing is left")
-    config = {"model": model, "task": ev.task, "root": root, "folder": folder, "out": work,
-              "imgsz": int(ev.params.get("imgsz") or 640), "batch": int(ev.params.get("batch") or 16)}
-    return config, counted
+    image_set = db.EvalSetModel.objects(id=ev.set_id).first() if ev.set_id else None
+    if image_set is not None:
+        left = keep_only(folder, ev.task, image_set.members)
+        if left != len(image_set.members):
+            raise Refused(f"the export changed: {left} of the {len(image_set.members)} chosen images are in it")
+    return {"model": model, "task": ev.task, "root": root, "folder": folder, "out": work,
+            "imgsz": int(ev.params.get("imgsz") or 640), "batch": int(ev.params.get("batch") or 16)}
 
 
 def execute_eval(ev, command=None):
@@ -394,8 +479,7 @@ def execute_eval(ev, command=None):
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work)
         ev.update(set__log_tail=f"Unpacking the {ev.split} images of export #{ev.export_id}…")
-        config, counted = _prepare(ev, work)
-        ev.update(**{f"set__{k}": v for k, v in counted.items()})
+        config = _prepare(ev, work)
         config_path = os.path.join(work, "config.json")
         with open(config_path, "w", encoding="utf-8") as fp:
             json.dump(config, fp)

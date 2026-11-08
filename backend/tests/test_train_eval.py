@@ -59,15 +59,55 @@ def test_a_pictures_augmented_versions_are_that_picture():
     assert E.seen_key("ds_aug.jpg") == "ds_aug"
 
 
-def test_overlap_counts_what_was_trained_on(tmp_path):
+def _r(id, trained, selected=frozenset()):
+    return {"id": id, "trained": trained, "selected": set(selected)}
+
+
+def test_what_was_trained_on_is_counted(tmp_path):
     old = _zip(tmp_path / "old.zip", {"train": ["x", "y"], "val": ["held_out"]})
     new = _zip(tmp_path / "new.zip", {"train": ["z"], "val": ["x", "held_out", "w"]})
     trained = E.trained_on("detect", old)
-    # the old export's val pictures were not trained on
-    assert trained == {"x", "y"}
-    assert E.overlap("detect", new, "val", trained) == {"images": 3, "seen": 1, "known": True}
-    assert E.overlap("detect", new, "val", None) == {"images": 3, "seen": 0, "known": False}
+    # the old export's val pictures were not trained on: they chose the best epoch
+    assert trained == {"x", "y"} and E.selected_on("detect", old) == {"held_out"}
+    built = E.build_set("detect", new, "val", [_r(1, trained, {"held_out"})], False)
+    assert (built["part_images"], built["seen"], built["seen_known"]) == (3, {"1": 1}, {"1": True})
+    assert len(built["members"]) == 3 and built["selection"] == {"1": 1}
+    unknown = E.build_set("detect", new, "val", [_r(1, None)], False)
+    assert unknown["seen"] == {"1": 0} and unknown["seen_known"] == {"1": False}
     assert E.trained_on("detect", str(tmp_path / "gone.zip"), None) is None
+
+
+def test_the_common_set_leaves_out_what_any_model_trained_on(tmp_path):
+    new = _zip(tmp_path / "new.zip", {"val": ["a", "b", "c", "d"]})
+    built = E.build_set("detect", new, "val", [_r(1, {"a"}), _r(2, {"b"})], True)
+    assert [os.path.basename(m) for m in built["members"]] == ["c.jpg", "d.jpg"]
+    assert built["seen"] == {"1": 1, "2": 1} and built["seen_any"] == 2
+    # the same pictures have the same fingerprint, others do not
+    again = E.build_set("detect", new, "val", [_r(9, {"a", "b"})], True)
+    assert again["fingerprint"] == built["fingerprint"]
+    assert E.build_set("detect", new, "val", [_r(1, {"a"})], True)["fingerprint"] != built["fingerprint"]
+
+
+def test_composition(tmp_path):
+    path = str(tmp_path / "c.zip")
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("data.yaml", "names:\n  0: 'a'\n  1: 'b'\n  2: 'never'\n")
+        for name, label in (("ds1_p", "0 .5 .5 .1 .1\n0 .2 .2 .1 .1\n1 .3 .3 .1 .1\n"), ("ds2_q", "0 .5 .5 .1 .1\n"), ("ds2_empty", "")):
+            zf.writestr(f"d/val/images/{name}.jpg", b"x")
+            zf.writestr(f"d/val/labels/{name}.txt", label)
+        zf.writestr("d/val/images/ds2_nolabel.jpg", b"x")
+    built = E.build_set("detect", path, "val", [_r(7, {"ds1_old"})], False, ["ds1", "ds2"])
+    c = built["composition"]
+    assert (c["images"], c["instances"], c["negatives"]) == (4, 4, 2)
+    assert c["classes"] == [{"name": "a", "images": 2, "instances": 3}, {"name": "b", "images": 1, "instances": 1},
+                            {"name": "never", "images": 0, "instances": 0}]
+    assert c["sources"] == [{"name": "ds2", "images": 3, "new_for": [7]}, {"name": "ds1", "images": 1, "new_for": []}]
+    assert sorted(built["instances"]) == [0, 0, 1, 3]
+
+
+def test_a_longer_dataset_name_wins(tmp_path):
+    path = _zip(tmp_path / "e.zip", {"val": ["pharmacy_0121_1"]})
+    assert E.build_set("detect", path, "val", [], False, ["pharmacy", "pharmacy_0121"])["composition"]["sources"][0]["name"] == "pharmacy_0121"
 
 
 def test_only_the_chosen_part_is_unpacked(tmp_path):
@@ -79,9 +119,9 @@ def test_only_the_chosen_part_is_unpacked(tmp_path):
         E.unpack_part(path, str(tmp_path / "out"), "test", "detect")
 
 
-def test_drop_seen_removes_image_and_label(tmp_path):
+def test_keep_only_removes_image_and_label(tmp_path):
     folder = E.unpack_part(_zip(tmp_path / "e.zip", {"val": ["x", "w"]}), str(tmp_path / "o"), "val", "detect")
-    assert E.drop_seen(folder, "detect", {"x"}) == 1
+    assert E.keep_only(folder, "detect", ["d/val/images/w.jpg"]) == 1
     assert os.listdir(os.path.join(folder, "images")) == ["w.jpg"]
     assert os.listdir(os.path.join(folder, "labels")) == ["w.txt"]
 
@@ -178,9 +218,9 @@ def setup(dataset_directory, tmp_path, monkeypatch):
 
 
 def _start(s, **extra):
-    r = s["c"].post("/api/evaluate/", json={"run_id": s["run"].id, "export_id": s["new"].id, "split": "val", **extra})
+    r = s["c"].post("/api/evaluate/", json={"run_ids": [s["run"].id], "export_id": s["new"].id, "split": "val", **extra})
     assert r.status_code == 200, r.data
-    return r.get_json()
+    return r.get_json()["evaluations"][0]
 
 
 def test_options_and_preview(setup):
@@ -190,14 +230,16 @@ def test_options_and_preview(setup):
     row = next(e for e in body["exports"] if e["id"] == new.id)
     assert row["parts"] == {"train": 1, "val": 2}
     assert body["trainer"] == {"alive": True, "training": False}
-    r = c.post("/api/evaluate/preview", json={"run_id": setup["run"].id, "export_id": new.id, "split": "val"})
-    assert r.get_json() == {"images": 2, "seen": 1, "known": True}
+    r = c.post("/api/evaluate/preview", json={"run_ids": [setup["run"].id], "export_id": new.id, "split": "val"})
+    body = r.get_json()
+    assert (body["images"], body["evaluated"], body["seen"], body["known"]) == (2, 2, 1, True)
+    assert body["per_run"][0]["seen"] == 1 and body["composition"]["images"] == 2
 
 
 def test_bad_choices(setup):
     from database import TrainRunModel
     c, run = setup["c"], setup["run"]
-    post = lambda **kw: c.post("/api/evaluate/", json={"run_id": run.id, "export_id": setup["new"].id, "split": "val", **kw})
+    post = lambda **kw: c.post("/api/evaluate/", json={"run_ids": [run.id], "export_id": setup["new"].id, "split": "val", **kw})
     assert post(split="test").status_code == 400          # no such part in it
     assert post(split="../x").status_code == 400
     assert post(export_id=setup["obb"].id).status_code == 400  # another task
@@ -218,14 +260,14 @@ def test_permissions(setup):
     assert other.get("/api/evaluate/options").get_json()["runs"] == []
     assert other.get("/api/evaluate/").get_json()["evaluations"] == []
     assert other.get(f"/api/evaluate/{created['id']}").status_code == 400
-    assert other.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id}).status_code == 400
+    assert other.post("/api/evaluate/", json={"run_ids": [setup["run"].id], "export_id": setup["new"].id}).status_code == 400
 
 
 def test_the_whole_evaluation(setup):
     from database import EvalRunModel
     c = setup["c"]
     created = _start(setup)
-    assert created["status"] == "queued" and created["params"] == {"weights": "best", "imgsz": 1280, "batch": 16, "exclude_seen": False}
+    assert created["status"] == "queued" and created["params"] == {"weights": "best", "imgsz": 1280, "batch": 16, "exclude_seen": False, "common_with": []}
     assert created["train_best"]["metrics"]["metrics/mAP50(B)"] == 0.9
     ev = E.claim_eval()
     assert ev.id == created["id"] and E.claim_eval() is None
@@ -255,9 +297,9 @@ def _write_last(run_id):
 def test_best_is_the_default_and_only_choice_without_a_last(setup):
     c = setup["c"]
     assert c.get("/api/evaluate/options").get_json()["runs"][0]["weights"] == ["best"]
-    r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id, "weights": "last"})
+    r = c.post("/api/evaluate/", json={"run_ids": [setup["run"].id], "export_id": setup["new"].id, "weights": "last"})
     assert r.status_code == 400
-    r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id, "weights": "x.pt"})
+    r = c.post("/api/evaluate/", json={"run_ids": [setup["run"].id], "export_id": setup["new"].id, "weights": "x.pt"})
     assert r.status_code == 400
     created = _start(setup)
     E.execute_eval(E.claim_eval(), setup["command"])
@@ -320,14 +362,109 @@ def test_nothing_left_after_excluding(setup, tmp_path):
                        path=_zip(tmp_path / "seen.zip", {"val": ["x", "y"]}))
     only.save()
     try:
-        c = setup["c"]
-        r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": only.id, "split": "val", "exclude_seen": True})
-        ev = E.claim_eval()
-        E.execute_eval(ev, setup["command"])
-        body = c.get(f"/api/evaluate/{r.get_json()['id']}").get_json()
-        assert body["status"] == "failed" and "nothing is left" in body["error"]
+        r = setup["c"].post("/api/evaluate/", json={"run_ids": [setup["run"].id], "export_id": only.id, "split": "val", "exclude_seen": True})
+        assert r.status_code == 400 and "nothing is left" in r.get_json()["message"]
     finally:
         only.delete()
+
+
+def _second_run(setup, tmp_path, names):
+    from database import ExportModel, TrainRunModel
+    own = ExportModel(dataset_id=setup["ds"], tags=["YOLO", "detect", "a", "b"],
+                      path=_zip(tmp_path / "second.zip", names))
+    own.save()
+    run = TrainRunModel(name="r2", creator="ev_owner", export_id=own.id, dataset_id=setup["ds"], dataset_names=["ev_ds"],
+                        task="detect", status="done", model_name="trained/m.pt", params={"imgsz": 640},
+                        metrics=[{"epoch": 1, "metrics/mAP50(B)": 0.7}])
+    run.save()
+    return run, own
+
+
+def test_a_common_test_set(setup, tmp_path):
+    """x is run 1's training picture, w is run 2's; own_val was only run 2's val."""
+    from database import EvalRunModel, EvalSetModel, ExportModel
+    c = setup["c"]
+    both = ExportModel(dataset_id=setup["ds"], tags=["YOLO", "detect", "a", "b"],
+                       path=_zip(tmp_path / "both.zip", {"val": ["x", "w", "fresh", "own_val"]}))
+    both.save()
+    run2, own = _second_run(setup, tmp_path, {"train": ["w"], "val": ["own_val"]})
+    try:
+        ids = [setup["run"].id, run2.id]
+        pick = {"run_ids": ids, "export_id": both.id, "split": "val", "exclude_seen": True}
+        preview = c.post("/api/evaluate/preview", json=pick).get_json()
+        assert (preview["images"], preview["seen"], preview["evaluated"]) == (4, 2, 2)
+        assert {r["run_id"]: r["selection"] for r in preview["per_run"]} == {ids[0]: 0, ids[1]: 1}   # its own val
+
+        r = c.post("/api/evaluate/", json=pick)
+        assert r.status_code == 200, r.data
+        first, second = r.get_json()["evaluations"]
+        assert first["set_id"] == second["set_id"] and first["fingerprint"] == second["fingerprint"]
+        assert (first["evaluated_images"], first["set_instances"]) == (2, 4)
+        assert first["params"]["common_with"] == [run2.id] and EvalSetModel.objects(id=first["set_id"]).count() == 1
+        assert second["params"]["imgsz"] == 640   # each model's own by default
+
+        for row in (first, second):
+            E.execute_eval(E.claim_eval(), setup["command"])
+            log = c.get(f"/api/evaluate/{row['id']}").get_json()["log_tail"]
+            assert "fresh.jpg" in log and "own_val.jpg" in log and "x.jpg" not in log and "'w.jpg'" not in log
+
+        # what it used, to download
+        body = c.get(f"/api/evaluate/{first['id']}").get_json()["image_set"]
+        assert body["total"] == 2 and body["preview"] == ["d/val/images/fresh.jpg", "d/val/images/own_val.jpg"]
+        txt = c.get(f"/api/evaluate/{first['id']}/images?format=txt")
+        assert txt.get_data(as_text=True) == "./d/val/images/fresh.jpg\n./d/val/images/own_val.jpg\n"
+        assert "attachment" in txt.headers["Content-Disposition"]
+        rows = c.get(f"/api/evaluate/{first['id']}/images?format=csv").get_data(as_text=True).lstrip("\ufeff").splitlines()
+        assert rows[0] == "file_name,path,instances" and rows[1] == "fresh.jpg,d/val/images/fresh.jpg,2"
+        assert c.get(f"/api/evaluate/{first['id']}/images?format=xml").status_code == 400
+
+        # the list stays until the last evaluation that used it is removed
+        assert c.delete(f"/api/evaluate/{first['id']}").status_code == 200
+        assert EvalSetModel.objects(id=first["set_id"]).count() == 1
+        assert c.delete(f"/api/evaluate/{second['id']}").status_code == 200
+        assert EvalSetModel.objects(id=first["set_id"]).count() == 0
+    finally:
+        for doc in (both, own, run2):
+            doc.delete()
+        EvalRunModel.objects.delete()
+
+
+def test_mixed_tasks_and_unknown_training_data(setup, tmp_path):
+    from database import TrainRunModel
+    c = setup["c"]
+    run2, own = _second_run(setup, tmp_path, {"train": ["w"]})
+    try:
+        TrainRunModel.objects(id=run2.id).update(set__task="obb")
+        r = c.post("/api/evaluate/", json={"run_ids": [setup["run"].id, run2.id], "export_id": setup["new"].id})
+        assert r.status_code == 400 and "different tasks" in r.get_json()["message"]
+        TrainRunModel.objects(id=run2.id).update(set__task="detect")
+        # its export is gone: what it trained on cannot be left out
+        own.delete()
+        pick = {"run_ids": [setup["run"].id, run2.id], "export_id": setup["new"].id, "exclude_seen": True}
+        assert c.post("/api/evaluate/preview", json=pick).get_json()["known"] is False
+        r = c.post("/api/evaluate/", json=pick)
+        assert r.status_code == 400 and f"#{run2.id}" in r.get_json()["message"]
+        assert c.post("/api/evaluate/", json={"run_ids": [], "export_id": setup["new"].id}).status_code == 400
+        assert c.post("/api/evaluate/", json={"run_ids": list(range(1, 11)), "export_id": setup["new"].id}).status_code == 400
+    finally:
+        run2.delete()
+        own.delete()
+
+
+def test_a_test_part_counts_earlier_evaluations(setup, tmp_path):
+    from database import ExportModel, EvalRunModel
+    c = setup["c"]
+    export = ExportModel(dataset_id=setup["ds"], tags=["YOLO", "detect", "a", "b"],
+                         path=_zip(tmp_path / "t.zip", {"test": ["n1"]}))
+    export.save()
+    try:
+        pick = {"run_ids": [setup["run"].id], "export_id": export.id, "split": "test"}
+        assert c.post("/api/evaluate/preview", json=pick).get_json()["earlier_test_runs"] == 0
+        created = c.post("/api/evaluate/", json=pick).get_json()["evaluations"][0]
+        EvalRunModel.objects(id=created["id"]).update(set__status="done")
+        assert c.post("/api/evaluate/preview", json=pick).get_json()["earlier_test_runs"] == 1
+    finally:
+        export.delete()
 
 
 def test_a_refusal_says_why(setup, monkeypatch):
