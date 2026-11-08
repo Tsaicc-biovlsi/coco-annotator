@@ -148,10 +148,10 @@
                 <template v-if="detail.plots.length">
                   <div class="fw-semibold small mb-1">{{ $t('trainEval.plots') }}</div>
                   <div class="plots mb-3">
-                    <a v-for="p in orderedPlots" :key="p" :href="plotUrl(e, p)" target="_blank" rel="noopener" class="plot" :title="p">
+                    <button v-for="p in orderedPlots" :key="p" type="button" class="plot" :title="p" @click="lightbox = p">
                       <img :src="plotUrl(e, p)" :alt="p" />
                       <span class="text-truncate">{{ p }}</span>
-                    </a>
+                    </button>
                   </div>
                 </template>
                 <details v-if="detail.log_tail" :open="e.status === 'running' || e.status === 'failed'" class="mb-2">
@@ -177,6 +177,21 @@
         </template>
       </div>
     </div>
+
+    <!-- a plot, large -->
+    <div v-if="lightbox && detail" class="lightbox" role="dialog" aria-modal="true" :aria-label="lightbox" @click.self="lightbox = null">
+      <button type="button" class="btn-close btn-close-white lightbox-close" :aria-label="$t('trainEval.close')" @click="lightbox = null" />
+      <button v-if="orderedPlots.length > 1" type="button" class="lightbox-nav prev" :aria-label="$t('trainEval.previous')" @click="stepPlot(-1)">
+        <i class="fa fa-chevron-left" />
+      </button>
+      <figure class="lightbox-figure">
+        <img :src="plotUrl(detail, lightbox)" :alt="lightbox" />
+        <figcaption>{{ lightbox }}<span v-if="orderedPlots.length > 1" class="ms-2 opacity-75">{{ orderedPlots.indexOf(lightbox) + 1 }} / {{ orderedPlots.length }}</span></figcaption>
+      </figure>
+      <button v-if="orderedPlots.length > 1" type="button" class="lightbox-nav next" :aria-label="$t('trainEval.next')" @click="stepPlot(1)">
+        <i class="fa fa-chevron-right" />
+      </button>
+    </div>
   </div>
 </template>
 
@@ -201,7 +216,7 @@ export default {
       runs: [], exports: [], trainer: { alive: true, training: false },
       runId: null, weights: "best", exportId: null, split: "val", imgsz: 640, batch: 16, excludeSeen: false,
       preview: null, previewRequest: 0,
-      evaluations: [], openId: null, detail: null, confirmRemove: null, timer: null
+      evaluations: [], openId: null, detail: null, lightbox: null, confirmRemove: null, timer: null
     };
   },
   computed: {
@@ -242,9 +257,11 @@ export default {
   },
   created() {
     this.load();
+    window.addEventListener("keydown", this.onKey);
   },
   beforeUnmount() {
     clearTimeout(this.timer);
+    window.removeEventListener("keydown", this.onKey);
   },
   methods: {
     async load() {
@@ -319,6 +336,16 @@ export default {
       } finally {
         this.starting = false;
       }
+    },
+    stepPlot(by) {
+      const plots = this.orderedPlots;
+      this.lightbox = plots[(plots.indexOf(this.lightbox) + by + plots.length) % plots.length];
+    },
+    onKey(event) {
+      if (!this.lightbox) return;
+      if (event.key === "Escape") this.lightbox = null;
+      else if (event.key === "ArrowLeft") this.stepPlot(-1);
+      else if (event.key === "ArrowRight") this.stepPlot(1);
     },
     toggle(e) {
       this.confirmRemove = null;
@@ -546,13 +573,62 @@ thead th {
   padding: 6px;
   font-size: 11px;
   color: #495057;
-  text-decoration: none;
+  background: #fff;
+  text-align: left;
+  cursor: zoom-in;
   min-width: 0;
+}
+.plot:hover {
+  border-color: #2a78d6;
 }
 .plot img {
   width: 100%;
   height: 160px;
   object-fit: contain;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: rgba(15, 20, 28, 0.85);
+}
+.lightbox-figure {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 13px;
+}
+.lightbox-figure img {
+  max-width: 100%;
+  max-height: calc(var(--vh, 100vh) - 90px);
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+}
+.lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.lightbox-nav {
+  flex: 0 0 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+.lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 .log {
   background: #212529;

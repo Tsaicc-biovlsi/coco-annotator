@@ -2016,6 +2016,9 @@
     "weights": "Which weights",
     "weightEpoch": "{name}.pt (epoch {n})",
     "weightsBest": "The epoch with the best validation score; results are compared with that epoch.",
-    "weightsLast": "The last epoch of the training; results are compared with that epoch."
+    "weightsLast": "The last epoch of the training; results are compared with that epoch.",
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next"
   }
 }
