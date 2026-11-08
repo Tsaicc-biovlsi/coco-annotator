@@ -24,6 +24,7 @@ if os.environ.get("FAKE_EVAL") == "slow":
     time.sleep(30)
 names = sorted(os.listdir(os.path.join(cfg["folder"], "images")))
 print("images:", names, flush=True)
+print("weights:", open(cfg["model"]).read(), flush=True)
 os.makedirs(os.path.join(cfg["out"], "val"))
 open(os.path.join(cfg["out"], "val", "BoxPR_curve.png"), "wb").write(b"png")
 open(os.path.join(cfg["out"], "val", "notes.txt"), "w").write("not a plot")
@@ -140,7 +141,7 @@ def setup(dataset_directory, tmp_path, monkeypatch):
     from trainer import runner
     models = tmp_path / "models"
     (models / "trained").mkdir(parents=True)
-    (models / "trained" / "m.pt").write_bytes(b"w")
+    (models / "trained" / "m.pt").write_bytes(b"best-file")
     monkeypatch.setenv("MODELS_DIRECTORY", str(models))
     monkeypatch.setattr(Config, "MODELS_DIRECTORY", str(models))
     RoleModel.objects(key="ev_trainer").delete()
@@ -161,7 +162,8 @@ def setup(dataset_directory, tmp_path, monkeypatch):
     obb.save()
     run = TrainRunModel(name="r1", creator="ev_owner", export_id=old.id, dataset_id=ds, dataset_names=["ev_ds"],
                         task="detect", status="done", model_name="trained/m.pt", params={"imgsz": 1280, "label": "y.pt"},
-                        metrics=[{"epoch": 1, "metrics/mAP50(B)": 0.9, "metrics/mAP50-95(B)": 0.8}])
+                        metrics=[{"epoch": 1, "metrics/mAP50(B)": 0.9, "metrics/mAP50-95(B)": 0.8},
+                                 {"epoch": 2, "metrics/mAP50(B)": 0.2, "metrics/mAP50-95(B)": 0.1}])
     run.save()
     runner.heartbeat("CPU", {"version": "1"}, name=runner.trainer_name(), kind="local", run_id=None)
     script = tmp_path / "fake.py"
@@ -223,7 +225,7 @@ def test_the_whole_evaluation(setup):
     from database import EvalRunModel
     c = setup["c"]
     created = _start(setup)
-    assert created["status"] == "queued" and created["params"] == {"imgsz": 1280, "batch": 16, "exclude_seen": False}
+    assert created["status"] == "queued" and created["params"] == {"weights": "best", "imgsz": 1280, "batch": 16, "exclude_seen": False}
     assert created["train_best"]["metrics"]["metrics/mAP50(B)"] == 0.9
     ev = E.claim_eval()
     assert ev.id == created["id"] and E.claim_eval() is None
@@ -241,6 +243,65 @@ def test_the_whole_evaluation(setup):
         assert c.get(f"/api/evaluate/{ev.id}/files/{bad}").status_code == 404
     assert c.delete(f"/api/evaluate/{ev.id}").status_code == 200
     assert not os.path.exists(E.eval_dir(ev.id)) and EvalRunModel.objects(id=ev.id).first() is None
+
+
+def _write_last(run_id):
+    from trainer import runner
+    os.makedirs(os.path.dirname(runner.last_weights(run_id)))
+    with open(runner.last_weights(run_id), "w") as fp:
+        fp.write("last-file")
+
+
+def test_best_is_the_default_and_only_choice_without_a_last(setup):
+    c = setup["c"]
+    assert c.get("/api/evaluate/options").get_json()["runs"][0]["weights"] == ["best"]
+    r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id, "weights": "last"})
+    assert r.status_code == 400
+    r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id, "weights": "x.pt"})
+    assert r.status_code == 400
+    created = _start(setup)
+    E.execute_eval(E.claim_eval(), setup["command"])
+    assert "weights: best-file" in c.get(f"/api/evaluate/{created['id']}").get_json()["log_tail"]
+
+
+def test_last_is_evaluated_and_compared_with_the_last_epoch(setup):
+    c = setup["c"]
+    _write_last(setup["run"].id)
+    row = c.get("/api/evaluate/options").get_json()["runs"][0]
+    assert row["weights"] == ["best", "last"] and row["best"]["epoch"] == 1 and row["last_epoch"] == 2
+    created = _start(setup, weights="last")
+    assert created["params"]["weights"] == "last"
+    assert created["train_best"] == {"epoch": 2, "metrics": {"metrics/mAP50(B)": 0.2, "metrics/mAP50-95(B)": 0.1}}
+    E.execute_eval(E.claim_eval(), setup["command"])
+    body = c.get(f"/api/evaluate/{created['id']}").get_json()
+    assert body["status"] == "done" and "weights: last-file" in body["log_tail"]
+    # the best one is still compared with its own epoch
+    assert _start(setup)["train_best"]["epoch"] == 1
+
+
+def test_last_of_a_remote_training_comes_out_of_its_results_zip(setup):
+    from trainer import runner
+    c, run_id = setup["c"], setup["run"].id
+    os.makedirs(runner.work_dir(run_id))
+    with zipfile.ZipFile(runner.archive_path(run_id), "w") as zf:
+        zf.writestr("top/weights/best.pt", "not this one")
+        zf.writestr("top/weights/last.pt", "last-in-zip")
+    assert c.get("/api/evaluate/options").get_json()["runs"][0]["weights"] == ["best", "last"]
+    created = _start(setup, weights="last")
+    ev = E.claim_eval()
+    E.execute_eval(ev, setup["command"])
+    body = c.get(f"/api/evaluate/{created['id']}").get_json()
+    assert body["status"] == "done" and "weights: last-in-zip" in body["log_tail"]
+    assert not os.path.exists(os.path.join(E.eval_dir(ev.id), "data"))  # the copy goes with the data
+
+
+def test_a_run_whose_model_was_removed_can_still_use_last(setup):
+    from database import TrainRunModel
+    TrainRunModel.objects(id=setup["run"].id).update(set__model_name="trained/gone.pt")
+    _write_last(setup["run"].id)
+    assert setup["c"].get("/api/evaluate/options").get_json()["runs"][0]["weights"] == ["last"]
+    assert _start(setup, weights="last")["status"] == "queued"
+    TrainRunModel.objects(id=setup["run"].id).update(set__model_name="trained/m.pt")
 
 
 def test_exclude_seen_evaluates_only_the_unseen(setup):

@@ -28,6 +28,16 @@
                 <option v-for="r in runs" :key="r.id" :value="r.id">{{ runLabel(r) }}</option>
               </select>
               <div v-if="run" class="option-help">{{ $t('trainEval.trainedOn', { names: run.dataset_names.join(' + '), model: run.label || '—' }) }}</div>
+              <div v-if="run" class="mt-3">
+                <div class="option-label">{{ $t('trainEval.weights') }}</div>
+                <div class="btn-group btn-group-sm" role="group">
+                  <template v-for="w in run.weights" :key="w">
+                    <input :id="`evalWeights${w}`" v-model="weights" type="radio" :value="w" class="btn-check" />
+                    <label class="btn btn-outline-primary" :for="`evalWeights${w}`">{{ weightLabel(w) }}</label>
+                  </template>
+                </div>
+                <div class="option-help">{{ weights === 'last' ? $t('trainEval.weightsLast') : $t('trainEval.weightsBest') }}</div>
+              </div>
             </template>
           </section>
 
@@ -89,7 +99,7 @@
             <div class="eval-head" role="button" tabindex="0" @click="toggle(e)" @keyup.enter="toggle(e)">
               <span class="badge" :class="statusClass(e.status)">{{ $t(`trainEval.status.${e.status}`) }}</span>
               <span class="fw-semibold">#{{ e.id }} {{ e.run_name }}</span>
-              <span class="text-muted small">→ {{ e.dataset_names.join(' + ') }} · {{ e.split }} · {{ $t('trainEval.imagesN', { n: (e.evaluated_images || e.images || 0).toLocaleString() }) }}</span>
+              <span class="text-muted small">{{ e.params.weights || 'best' }}.pt → {{ e.dataset_names.join(' + ') }} · {{ e.split }} · {{ $t('trainEval.imagesN', { n: (e.evaluated_images || e.images || 0).toLocaleString() }) }}</span>
               <span v-if="headline(e)" class="headline ms-auto">{{ headline(e) }}</span>
               <i class="fa small text-muted" :class="[openId === e.id ? 'fa-chevron-up' : 'fa-chevron-down', { 'ms-auto': !headline(e) }]" />
             </div>
@@ -189,7 +199,7 @@ export default {
     return {
       loading: true, denied: "", starting: false,
       runs: [], exports: [], trainer: { alive: true, training: false },
-      runId: null, exportId: null, split: "val", imgsz: 640, batch: 16, excludeSeen: false,
+      runId: null, weights: "best", exportId: null, split: "val", imgsz: 640, batch: 16, excludeSeen: false,
       preview: null, previewRequest: 0,
       evaluations: [], openId: null, detail: null, confirmRemove: null, timer: null
     };
@@ -205,7 +215,8 @@ export default {
       return this.taskExports.find(e => e.id === this.exportId) || null;
     },
     canStart() {
-      return !!(this.run && this.chosenExport && this.chosenExport.parts[this.split] && this.trainer.alive);
+      return !!(this.run && this.run.weights.includes(this.weights) && this.chosenExport
+        && this.chosenExport.parts[this.split] && this.trainer.alive);
     },
     orderedPlots() {
       const rank = p => (/PR_curve/.test(p) ? 0 : /confusion_matrix_normalized/.test(p) ? 1 : /confusion/.test(p) ? 2 : /curve/.test(p) ? 3 : 4);
@@ -218,6 +229,7 @@ export default {
   watch: {
     runId() {
       if (this.run && this.run.imgsz) this.imgsz = this.run.imgsz;
+      if (this.run && !this.run.weights.includes(this.weights)) this.weights = this.run.weights[0];
       if (!this.chosenExport) this.exportId = this.taskExports.length ? this.taskExports[0].id : null;
     },
     exportId() {
@@ -295,7 +307,7 @@ export default {
       this.starting = true;
       try {
         const { data } = await axios.post(`${API}/`, {
-          run_id: this.runId, export_id: this.exportId, split: this.split,
+          run_id: this.runId, weights: this.weights, export_id: this.exportId, split: this.split,
           imgsz: this.imgsz, batch: this.batch, exclude_seen: this.excludeSeen
         });
         this.evaluations.unshift(data);
@@ -344,6 +356,10 @@ export default {
     runLabel(r) {
       const when = r.ended_at ? r.ended_at.slice(0, 10) : "";
       return `#${r.id} ${r.name} · ${r.task} · ${r.label} · ${when}`;
+    },
+    weightLabel(w) {
+      const n = w === "last" ? this.run.last_epoch : this.run.best && this.run.best.epoch;
+      return n ? this.$t("trainEval.weightEpoch", { name: w, n }) : `${w}.pt`;
     },
     exportLabel(e) {
       const parts = Object.entries(e.parts).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" / ");

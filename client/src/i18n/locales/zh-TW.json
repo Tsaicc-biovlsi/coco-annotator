@@ -2147,6 +2147,10 @@
       "done": "完成",
       "failed": "失敗",
       "stopped": "已停止"
-    }
+    },
+    "weights": "用哪個模型",
+    "weightEpoch": "{name}.pt（第 {n} 輪）",
+    "weightsBest": "訓練時驗證分數最高的那一輪；下方結果也會和那一輪比較。",
+    "weightsLast": "訓練結束時最後一輪的模型；下方結果也會和最後一輪比較。"
   }
 }

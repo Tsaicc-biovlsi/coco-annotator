@@ -26,22 +26,34 @@ pick_args.add_argument('export_id', type=int, required=True, location='json')
 pick_args.add_argument('split', default='val', location='json')
 
 create_args = pick_args.copy()
+create_args.add_argument('weights', default='best', location='json', help='best or last')
 create_args.add_argument('imgsz', type=int, location='json')
 create_args.add_argument('batch', type=int, default=16, location='json')
 create_args.add_argument('exclude_seen', type=bool, default=False, location='json')
 
 
-def _model_ok(run):
-    if not run.model_name:
-        return False
-    return os.path.isfile(os.path.join(ev_util.models_dir(), run.model_name))
+def _weights_of(run):
+    """Which of the run's weights still exist: best (the models folder), last."""
+    out = []
+    if run.model_name and os.path.isfile(os.path.join(ev_util.models_dir(), run.model_name)):
+        out.append('best')
+    if ev_util.has_last(run.id):
+        out.append('last')
+    return out
+
+
+def _last_epoch(run):
+    """The training's last epoch, as the page compares with it."""
+    row = (run.metrics or [{}])[-1]
+    return {'epoch': int(row.get('epoch', len(run.metrics or []))),
+            'metrics': {k: v for k, v in row.items() if k.startswith('metrics/')}}
 
 
 def _pick(args):
     """(run, export, error): a finished run and an export the user may use,
     of the same task, with images in that part."""
     run = TrainRunModel.objects(id=args['run_id']).first()
-    if run is None or not run_visible(run) or run.status not in DONE_STATES or not _model_ok(run):
+    if run is None or not run_visible(run) or run.status not in DONE_STATES or not _weights_of(run):
         return None, None, 'Invalid training, or it has no trained model'
     export = ExportModel.objects(id=args['export_id']).first()
     if export is None or not _export_ok(export) or not export.path or not os.path.isfile(export.path):
@@ -87,7 +99,8 @@ class EvalOptions(Resource):
         cache, runs = {}, []
         weights = _fitness_weights()
         for r in TrainRunModel.objects(status__in=DONE_STATES).order_by('-id').limit(100):
-            if not _model_ok(r) or not run_visible(r, cache=cache):
+            available = _weights_of(r)
+            if not available or not run_visible(r, cache=cache):
                 continue
             params = r.params or {}
             best = _best(r, weights)
@@ -95,7 +108,7 @@ class EvalOptions(Resource):
                          'imgsz': params.get('imgsz'), 'export_id': r.export_id,
                          'dataset_names': list(r.dataset_names or []),
                          'ended_at': r.ended_at.isoformat() + 'Z' if r.ended_at else None,
-                         'best': best})
+                         'best': best, 'weights': available, 'last_epoch': _last_epoch(r)['epoch']})
         exports = []
         for e in trainable_exports():
             row = ExportModel.objects(id=e['id']).only('path').first()
@@ -146,10 +159,17 @@ class Evals(Resource):
         run, export, error = _pick(args)
         if error:
             return {'message': error}, 400
+        weights = args.get('weights') or 'best'
+        if weights not in _weights_of(run):
+            return {'message': f'This training has no {weights}.pt any more'}, 400
         imgsz = int(args.get('imgsz') or (run.params or {}).get('imgsz') or 640)
         imgsz = max(32, min(imgsz, 2048)) // 32 * 32
         batch = max(1, min(int(args.get('batch') or 16), 512))
-        best = _best(run, _fitness_weights()) or {}
+        # compared with the same epoch of the training
+        if weights == 'last':
+            compare = _last_epoch(run)
+        else:
+            compare = _best(run, _fitness_weights()) or {}
         names = list(getattr(export, 'dataset_names', None) or [])
         if not names:
             from database import DatasetModel
@@ -157,13 +177,14 @@ class Evals(Resource):
             names = [dataset.name] if dataset else []
         evaluation = EvalRunModel(
             creator=current_user.username, run_id=run.id, run_name=run.name, model_name=run.model_name,
-            task=run.task, train_best={'epoch': best.get('epoch'), 'metrics': best.get('metrics') or {}},
+            task=run.task, train_best={'epoch': compare.get('epoch'), 'metrics': compare.get('metrics') or {}},
             export_id=export.id, dataset_id=export.dataset_id, dataset_names=names, split=args['split'],
-            params={'imgsz': imgsz, 'batch': batch, 'exclude_seen': bool(args.get('exclude_seen'))})
+            params={'weights': weights, 'imgsz': imgsz, 'batch': batch,
+                    'exclude_seen': bool(args.get('exclude_seen'))})
         evaluation.save()
         activity.record('train', current_user, dataset_id=export.dataset_id,
                         detail={'evaluation': evaluation.id, 'run': run.id, 'export_id': export.id,
-                                'split': args['split']},
+                                'split': args['split'], 'weights': weights},
                         text=f"{run.name} evaluate {args['split']}")
         return evaluation.to_dict()
 

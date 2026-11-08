@@ -71,14 +71,14 @@ class EvalRunModel(DynamicDocument):
     run_name = StringField(default='')
     model_name = StringField()
     task = StringField(default='detect')
-    #: the metrics of its best epoch while training, to compare with
+    #: the metrics of the epoch of those weights while training, to compare with
     train_best = DictField(default=dict)
     export_id = IntField(required=True)
     dataset_id = IntField()
     dataset_names = ListField(StringField(), default=list)
     #: train, val or test
     split = StringField(default='val')
-    #: imgsz, batch, exclude_seen
+    #: weights (best or last), imgsz, batch, exclude_seen
     params = DictField(default=dict)
     status = StringField(default='queued')
     stop_requested = BooleanField(default=False)

@@ -25,7 +25,7 @@ import zipfile
 
 import yaml
 
-from .runner import LogFollower, _db, heartbeat, models_dir, trainer_name, work_dir
+from .runner import LogFollower, _db, archive_path, heartbeat, last_weights, models_dir, trainer_name, work_dir
 
 logger = logging.getLogger("trainer.evaluate")
 
@@ -48,6 +48,34 @@ class Refused(Exception):
 def eval_dir(eval_id):
     # hidden: the models page lists every .pt it finds, not these
     return os.path.join(models_dir(), ".training", f"eval-{eval_id}")
+
+
+def _last_in_archive(run_id):
+    """last.pt inside the run's results zip (a remote training only sends that): its name, or None."""
+    try:
+        with zipfile.ZipFile(archive_path(run_id)) as zf:
+            return next((n for n in zf.namelist() if n.endswith("/weights/last.pt")), None)
+    except (OSError, zipfile.BadZipFile):
+        return None
+
+
+def has_last(run_id):
+    return os.path.isfile(last_weights(run_id)) or _last_in_archive(run_id) is not None
+
+
+def last_model(run_id, folder):
+    """The path of a run's last.pt, taken out of its results zip into
+    ``folder`` when that is the only copy."""
+    path = last_weights(run_id)
+    if os.path.isfile(path):
+        return path
+    member = _last_in_archive(run_id)
+    if member is None:
+        raise Refused("last.pt of this training no longer exists")
+    target = os.path.join(folder, "last.pt")
+    with zipfile.ZipFile(archive_path(run_id)) as zf, zf.open(member) as src, open(target, "wb") as dst:
+        shutil.copyfileobj(src, dst)
+    return target
 
 
 def is_image(name):
@@ -335,14 +363,17 @@ def _prepare(ev, work):
     export = db.ExportModel.objects(id=ev.export_id).first()
     if export is None or not export.path or not os.path.isfile(export.path):
         raise Refused("the export file no longer exists")
+    use_last = (ev.params or {}).get("weights") == "last"
     model = os.path.join(models_dir(), ev.model_name or "")
-    if not ev.model_name or not os.path.isfile(model):
+    if not use_last and (not ev.model_name or not os.path.isfile(model)):
         raise Refused("the trained model file no longer exists")
     run = db.TrainRunModel.objects(id=ev.run_id).first()
     run_export = db.ExportModel.objects(id=run.export_id).first() if run else None
     trained = trained_on(ev.task, run_export.path if run_export else None, ev.run_id)
     root = os.path.join(work, "data")
     folder = unpack_part(export.path, root, ev.split, ev.task)
+    if use_last:
+        model = last_model(ev.run_id, root)  # in the unpacked folder: removed with it
     names = [image for image, _ in _part_images(folder, ev.task)]
     counted = {"images": len(names), "seen_images": count_seen(names, trained or set()),
                "seen_known": trained is not None, "evaluated_images": len(names)}
