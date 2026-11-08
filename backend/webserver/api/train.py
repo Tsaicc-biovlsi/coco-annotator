@@ -437,6 +437,34 @@ class TrainParseArgs(Resource):
         return {'args': args, 'ignored': ignored}
 
 
+def trainable_exports():
+    """YOLO exports (with images) of the user's datasets"""
+    out = []
+    for dataset in current_user.datasets.filter(deleted=False).only('id', 'name', 'owner', 'users'):
+        if not current_user.can_download(dataset):
+            continue
+        for export in ExportModel.objects(dataset_id=dataset.id).order_by('-id').limit(30):
+            task = _task_of(export)
+            if task not in TRAINABLE or not export.path or not os.path.isfile(export.path):
+                continue
+            if not _has_images(export):
+                continue
+            if getattr(export, 'dataset_ids', None) and not _export_ok(export):
+                continue
+            out.append({
+                'id': export.id, 'task': task, 'dataset_id': dataset.id,
+                'datasets': list(getattr(export, 'dataset_names', None) or [dataset.name]),
+                'categories': list(export.tags or [])[2:],
+                'split': getattr(export, 'split', None),
+                'split_counts': getattr(export, 'split_counts', None),
+                'augment': getattr(export, 'augment', None),
+                'size': os.path.getsize(export.path),
+                'created_at': export.created_at.replace(microsecond=0).isoformat() + 'Z',
+            })
+    out.sort(key=lambda e: -e['id'])
+    return out
+
+
 @api.route('/exports')
 class TrainExports(Resource):
 
@@ -445,30 +473,7 @@ class TrainExports(Resource):
         """ YOLO exports (with images) of the user's datasets that can be trained on """
         if not _allowed():
             return {'message': 'No permission to train models'}, 403
-        out = []
-        for dataset in current_user.datasets.filter(deleted=False).only('id', 'name', 'owner', 'users'):
-            if not current_user.can_download(dataset):
-                continue
-            for export in ExportModel.objects(dataset_id=dataset.id).order_by('-id').limit(30):
-                task = _task_of(export)
-                if task not in TRAINABLE or not export.path or not os.path.isfile(export.path):
-                    continue
-                if not _has_images(export):
-                    continue
-                if getattr(export, 'dataset_ids', None) and not _export_ok(export):
-                    continue
-                out.append({
-                    'id': export.id, 'task': task, 'dataset_id': dataset.id,
-                    'datasets': list(getattr(export, 'dataset_names', None) or [dataset.name]),
-                    'categories': list(export.tags or [])[2:],
-                    'split': getattr(export, 'split', None),
-                    'split_counts': getattr(export, 'split_counts', None),
-                    'augment': getattr(export, 'augment', None),
-                    'size': os.path.getsize(export.path),
-                    'created_at': export.created_at.replace(microsecond=0).isoformat() + 'Z',
-                })
-        out.sort(key=lambda e: -e['id'])
-        return {'exports': out}
+        return {'exports': trainable_exports()}
 
 
 @api.route('/')

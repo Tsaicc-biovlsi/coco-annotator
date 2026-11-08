@@ -562,8 +562,10 @@ def recover():
 
 
 def serve():
-    """Run queued trainings, forever."""
+    """Run queued trainings and evaluations, forever."""
+    from .evaluate import claim_eval, execute_eval, recover_evals
     recover()
+    recover_evals()
     device = _device_name()
     from .catalog import build
     heartbeat(device, build())
@@ -579,6 +581,17 @@ def serve():
         if gpu and gpu.get("busy"):
             # used outside this site (a training started by hand, ...): wait
             time.sleep(POLL_SECONDS)
+            continue
+        # evaluations first: minutes, where a training can take days
+        evaluation = claim_eval()
+        if evaluation is not None:
+            logger.info("evaluation %s", evaluation.id)
+            try:
+                execute_eval(evaluation)
+            except Exception as e:  # pragma: no cover - keep serving the queue
+                logger.exception("evaluation %s", evaluation.id)
+                evaluation.update(set__status="failed", set__error=str(e)[:1000],
+                                  set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
             continue
         run = claim_next()
         if run is None:

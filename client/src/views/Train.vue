@@ -8,6 +8,9 @@
             <h3 class="mb-1"><i class="fa fa-graduation-cap" /> {{ $t('train.title') }}</h3>
             <div class="text-muted small">{{ $t('train.subtitle') }}</div>
           </div>
+          <RouterLink :to="{ name: 'train-evaluate' }" class="btn btn-sm btn-outline-primary">
+            <i class="fa fa-check-square-o" /> {{ $t('trainEval.open') }}
+          </RouterLink>
           <div v-if="status" class="d-flex flex-wrap gap-2 align-items-center justify-content-end">
             <span
               v-for="tr in status.trainers || []"
@@ -351,6 +354,13 @@
                   >
                     <i class="fa fa-play" /> {{ $t('train.resume', { n: r.epoch }) }}
                   </button>
+                  <RouterLink
+                    v-if="detail.model_name && (r.status === 'done' || r.status === 'stopped')"
+                    :to="{ name: 'train-evaluate', query: { run: r.id } }"
+                    class="btn btn-sm btn-outline-primary"
+                  >
+                    <i class="fa fa-check-square-o" /> {{ $t('trainEval.open') }}
+                  </RouterLink>
                   <a
                     v-if="detail.archive"
                     class="btn btn-sm btn-success"

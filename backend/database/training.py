@@ -62,6 +62,63 @@ class TrainRunModel(DynamicDocument):
         return out
 
 
+class EvalRunModel(DynamicDocument):
+    """A finished training measured on (a part of) another export."""
+    id = SequenceField(primary_key=True)
+    creator = StringField()
+    run_id = IntField(required=True)
+    #: copies: the page still reads when the run is removed
+    run_name = StringField(default='')
+    model_name = StringField()
+    task = StringField(default='detect')
+    #: the metrics of its best epoch while training, to compare with
+    train_best = DictField(default=dict)
+    export_id = IntField(required=True)
+    dataset_id = IntField()
+    dataset_names = ListField(StringField(), default=list)
+    #: train, val or test
+    split = StringField(default='val')
+    #: imgsz, batch, exclude_seen
+    params = DictField(default=dict)
+    status = StringField(default='queued')
+    stop_requested = BooleanField(default=False)
+    worker = StringField(default='')
+    #: images of the part; how many the model was trained on (known: its
+    #: training data can still be read); how many were evaluated
+    images = IntField(default=0)
+    seen_images = IntField(default=0)
+    seen_known = BooleanField(default=False)
+    evaluated_images = IntField(default=0)
+    #: Ultralytics' results
+    metrics = DictField(default=dict)
+    speed = DictField(default=dict)
+    per_class = ListField(DictField(), default=list)
+    #: renumbered: the classes had other numbers; not_in_data: classes of the model the data lacks
+    notes = DictField(default=dict)
+    log_tail = StringField(default='')
+    error = StringField(default='')
+    created_at = DateTimeField(default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+    started_at = DateTimeField()
+    ended_at = DateTimeField()
+
+    meta = {'collection': 'train_eval', 'indexes': ['status']}
+
+    def to_dict(self):
+        def iso(d):
+            return d.isoformat() + 'Z' if d else None
+        return {
+            'id': self.id, 'creator': self.creator, 'run_id': self.run_id, 'run_name': self.run_name,
+            'model_name': self.model_name, 'task': self.task, 'train_best': dict(self.train_best or {}),
+            'export_id': self.export_id, 'dataset_names': list(self.dataset_names or []), 'split': self.split,
+            'params': dict(self.params or {}), 'status': self.status, 'stop_requested': bool(self.stop_requested),
+            'images': self.images, 'seen_images': self.seen_images, 'seen_known': bool(self.seen_known),
+            'evaluated_images': self.evaluated_images, 'metrics': dict(self.metrics or {}),
+            'speed': dict(self.speed or {}), 'per_class': list(self.per_class or []), 'notes': dict(self.notes or {}),
+            'error': self.error, 'created_at': iso(self.created_at), 'started_at': iso(self.started_at),
+            'ended_at': iso(self.ended_at),
+        }
+
+
 class TrainerStatusModel(DynamicDocument):
     """Heartbeat of a trainer (this server's, or a worker on another one):
     is it running, which GPU, what it is training. key: its name."""

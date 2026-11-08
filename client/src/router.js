@@ -16,6 +16,7 @@ const User = () => import("@/views/User.vue");
 const Tasks = () => import("@/views/Tasks.vue");
 const Review = () => import("@/views/Review.vue");
 const Train = () => import("@/views/Train.vue");
+const TrainEval = () => import("@/views/TrainEval.vue");
 const Terminal = () => import("@/views/Terminal.vue");
 
 const router = createRouter({
@@ -102,6 +103,12 @@ const router = createRouter({
       path: "/train",
       name: "train",
       component: Train,
+      meta: { page: "train" }
+    },
+    {
+      path: "/train/evaluate",
+      name: "train-evaluate",
+      component: TrainEval,
       meta: { page: "train" }
     },
     {

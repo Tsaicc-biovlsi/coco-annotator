@@ -1,0 +1,304 @@
+"""A finished training measured on another export: which pictures it has
+seen, classes aligned by name, and the job with a stand-in for Ultralytics."""
+import json
+import os
+import sys
+import uuid
+import zipfile
+
+import pytest
+import yaml
+
+from webserver.util.passwords import hash_password
+from trainer import evaluate as E
+
+YAML = "train: d/train/images\nval: d/val/images\nnames:\n  0: 'a'\n  1: 'b'\n"
+
+FAKE = r'''
+import json, os, sys, time
+cfg = json.load(open(sys.argv[1]))
+if os.environ.get("FAKE_EVAL") == "refuse":
+    json.dump({"error": "the model does not know these classes of the data: c"}, open(os.path.join(cfg["out"], "result.json"), "w"))
+    sys.exit(3)
+if os.environ.get("FAKE_EVAL") == "slow":
+    time.sleep(30)
+names = sorted(os.listdir(os.path.join(cfg["folder"], "images")))
+print("images:", names, flush=True)
+os.makedirs(os.path.join(cfg["out"], "val"))
+open(os.path.join(cfg["out"], "val", "BoxPR_curve.png"), "wb").write(b"png")
+open(os.path.join(cfg["out"], "val", "notes.txt"), "w").write("not a plot")
+json.dump({"metrics": {"metrics/mAP50(B)": 0.5}, "speed": {"inference": 3.0},
+           "per_class": [{"Class": "a", "Instances": len(names), "mAP50": 0.5}],
+           "notes": {"renumbered": False, "not_in_data": []}}, open(os.path.join(cfg["out"], "result.json"), "w"))
+'''
+
+
+def _zip(path, parts, data=YAML):
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("data.yaml", data)
+        for part, names in parts.items():
+            for n in names:
+                zf.writestr(f"d/{part}/images/{n}.jpg", b"x")
+                zf.writestr(f"d/{part}/labels/{n}.txt", "0 0.5 0.5 0.1 0.1\n1 0.2 0.2 0.1 0.1\n")
+    return str(path)
+
+
+def test_image_members_of_each_layout():
+    names = ["data.yaml", "d/train/images/a.jpg", "d/train/labels/a.txt", "d/val/images/b.PNG", "train/images/c.jpg"]
+    assert E.image_members(names, "detect") == {"train": ["d/train/images/a.jpg", "train/images/c.jpg"],
+                                                "val": ["d/val/images/b.PNG"]}
+    assert E.image_members(["d/train/cat/a.jpg", "d/test/dog/b.jpg", "classes.txt"], "classify") == {
+        "train": ["d/train/cat/a.jpg"], "test": ["d/test/dog/b.jpg"]}
+    # not split: all under "", a class called "train" is still a class
+    assert E.image_members(["d/train/a.jpg"], "classify") == {"": ["d/train/a.jpg"]}
+
+
+def test_a_pictures_augmented_versions_are_that_picture():
+    assert E.seen_key("d/val/images/ds_0001_aug2.jpg") == E.seen_key("d/train/images/ds_0001.png") == "ds_0001"
+    assert E.seen_key("ds_aug.jpg") == "ds_aug"
+
+
+def test_overlap_counts_what_was_trained_on(tmp_path):
+    old = _zip(tmp_path / "old.zip", {"train": ["x", "y"], "val": ["held_out"]})
+    new = _zip(tmp_path / "new.zip", {"train": ["z"], "val": ["x", "held_out", "w"]})
+    trained = E.trained_on("detect", old)
+    # the old export's val pictures were not trained on
+    assert trained == {"x", "y"}
+    assert E.overlap("detect", new, "val", trained) == {"images": 3, "seen": 1, "known": True}
+    assert E.overlap("detect", new, "val", None) == {"images": 3, "seen": 0, "known": False}
+    assert E.trained_on("detect", str(tmp_path / "gone.zip"), None) is None
+
+
+def test_only_the_chosen_part_is_unpacked(tmp_path):
+    path = _zip(tmp_path / "e.zip", {"train": ["a"], "val": ["b"]})
+    folder = E.unpack_part(path, str(tmp_path / "out"), "val", "detect")
+    assert folder.endswith("d/val") and os.path.isfile(os.path.join(folder, "images", "b.jpg"))
+    assert not os.path.exists(tmp_path / "out" / "d" / "train")
+    with pytest.raises(E.Refused):
+        E.unpack_part(path, str(tmp_path / "out"), "test", "detect")
+
+
+def test_drop_seen_removes_image_and_label(tmp_path):
+    folder = E.unpack_part(_zip(tmp_path / "e.zip", {"val": ["x", "w"]}), str(tmp_path / "o"), "val", "detect")
+    assert E.drop_seen(folder, "detect", {"x"}) == 1
+    assert os.listdir(os.path.join(folder, "images")) == ["w.jpg"]
+    assert os.listdir(os.path.join(folder, "labels")) == ["w.txt"]
+
+
+def _prepared(tmp_path, model_names, kpt=None, data=YAML):
+    root = str(tmp_path / "o")
+    folder = E.unpack_part(_zip(tmp_path / "e.zip", {"val": ["x"]}, data), root, "val", "detect")
+    path, notes = E.prepare_yolo(root, folder, model_names, kpt)
+    return yaml.safe_load(open(path)), open(os.path.join(folder, "labels", "x.txt")).read().split("\n"), notes
+
+
+def test_same_classes_are_left_as_they_are(tmp_path):
+    data, labels, notes = _prepared(tmp_path, ["a", "b"])
+    assert labels[:2] == ["0 0.5 0.5 0.1 0.1", "1 0.2 0.2 0.1 0.1"]
+    assert notes == {"renumbered": False, "not_in_data": []}
+    assert data["val"] == data["train"] == "d/val/images" and data["names"] == ["a", "b"]
+
+
+def test_classes_in_another_order_get_the_models_numbers(tmp_path):
+    data, labels, notes = _prepared(tmp_path, ["c", "B", "a"])
+    # "a" was 0 and is the model's 2; "b" was 1 and is its 1 ("B": case ignored)
+    assert labels[:2] == ["2 0.5 0.5 0.1 0.1", "1 0.2 0.2 0.1 0.1"]
+    assert notes == {"renumbered": True, "not_in_data": ["c"]}
+    assert data["names"] == ["c", "B", "a"] and data["nc"] == 3
+
+
+def test_a_class_the_model_does_not_know_is_refused(tmp_path):
+    with pytest.raises(E.Refused, match="b"):
+        _prepared(tmp_path, ["a"])
+
+
+def test_other_keypoints_are_refused(tmp_path):
+    with pytest.raises(E.Refused, match="keypoints"):
+        _prepared(tmp_path, ["a", "b"], [33, 3], YAML + "kpt_shape: [17, 3]\n")
+    assert _prepared(tmp_path, ["a", "b"], [17, 3], YAML + "kpt_shape: [17, 3]\n")[2]["renumbered"] is False
+
+
+def test_nan_becomes_null():
+    assert E.clean_numbers({"a": float("nan"), "b": [1.5]}) == {"a": None, "b": [1.5]}
+
+
+def _login(username, role=None):
+    from database import UserModel
+    from webserver import app
+    UserModel.objects(username=username).delete()
+    UserModel(username=username, password=hash_password("pw"), name=username, is_admin=False,
+              role=role or "user").save()
+    c = app.test_client()
+    assert c.post("/api/user/login", json={"username": username, "password": "pw"}).status_code == 200
+    return c
+
+
+@pytest.fixture
+def setup(dataset_directory, tmp_path, monkeypatch):
+    from database import EvalRunModel, ExportModel, RoleModel, TrainRunModel
+    from config import Config
+    from trainer import runner
+    models = tmp_path / "models"
+    (models / "trained").mkdir(parents=True)
+    (models / "trained" / "m.pt").write_bytes(b"w")
+    monkeypatch.setenv("MODELS_DIRECTORY", str(models))
+    monkeypatch.setattr(Config, "MODELS_DIRECTORY", str(models))
+    RoleModel.objects(key="ev_trainer").delete()
+    RoleModel(key="ev_trainer", name="ev_trainer", permissions=["train"]).save()
+    EvalRunModel.objects.delete()
+    owner = _login("ev_owner", role="ev_trainer")
+    name = f"ev_ds_{uuid.uuid4().hex[:8]}"  # a removed dataset keeps its name in the trash
+    made = owner.post("/api/dataset/", json={"name": name})
+    assert made.status_code == 200, made.data
+    ds = made.get_json()["id"]
+    tags = ["YOLO", "detect", "a", "b"]
+    old = ExportModel(dataset_id=ds, tags=tags, path=_zip(tmp_path / "old.zip", {"train": ["x", "y"], "val": ["v"]}))
+    old.save()
+    new = ExportModel(dataset_id=ds, tags=tags,
+                      path=_zip(tmp_path / "new.zip", {"train": ["z"], "val": ["x", "w"]}))
+    new.save()
+    obb = ExportModel(dataset_id=ds, tags=["YOLO", "obb", "a"], path=_zip(tmp_path / "obb.zip", {"val": ["q"]}))
+    obb.save()
+    run = TrainRunModel(name="r1", creator="ev_owner", export_id=old.id, dataset_id=ds, dataset_names=["ev_ds"],
+                        task="detect", status="done", model_name="trained/m.pt", params={"imgsz": 1280, "label": "y.pt"},
+                        metrics=[{"epoch": 1, "metrics/mAP50(B)": 0.9, "metrics/mAP50-95(B)": 0.8}])
+    run.save()
+    runner.heartbeat("CPU", {"version": "1"}, name=runner.trainer_name(), kind="local", run_id=None)
+    script = tmp_path / "fake.py"
+    script.write_text(FAKE)
+    yield {"c": owner, "ds": ds, "old": old, "new": new, "obb": obb, "run": run,
+           "command": lambda config: [sys.executable, str(script), config]}
+    for e in (old, new, obb):
+        e.delete()
+    run.delete()
+    EvalRunModel.objects.delete()
+    owner.delete(f"/api/dataset/{ds}")
+
+
+def _start(s, **extra):
+    r = s["c"].post("/api/evaluate/", json={"run_id": s["run"].id, "export_id": s["new"].id, "split": "val", **extra})
+    assert r.status_code == 200, r.data
+    return r.get_json()
+
+
+def test_options_and_preview(setup):
+    c, new = setup["c"], setup["new"]
+    body = c.get("/api/evaluate/options").get_json()
+    assert [r["id"] for r in body["runs"]] == [setup["run"].id] and body["runs"][0]["imgsz"] == 1280
+    row = next(e for e in body["exports"] if e["id"] == new.id)
+    assert row["parts"] == {"train": 1, "val": 2}
+    assert body["trainer"] == {"alive": True, "training": False}
+    r = c.post("/api/evaluate/preview", json={"run_id": setup["run"].id, "export_id": new.id, "split": "val"})
+    assert r.get_json() == {"images": 2, "seen": 1, "known": True}
+
+
+def test_bad_choices(setup):
+    from database import TrainRunModel
+    c, run = setup["c"], setup["run"]
+    post = lambda **kw: c.post("/api/evaluate/", json={"run_id": run.id, "export_id": setup["new"].id, "split": "val", **kw})
+    assert post(split="test").status_code == 400          # no such part in it
+    assert post(split="../x").status_code == 400
+    assert post(export_id=setup["obb"].id).status_code == 400  # another task
+    TrainRunModel.objects(id=run.id).update(set__status="running")
+    assert post().status_code == 400                      # not finished
+    TrainRunModel.objects(id=run.id).update(set__status="done", set__model_name="trained/gone.pt")
+    assert post().status_code == 400                      # its model is gone
+    TrainRunModel.objects(id=run.id).update(set__model_name="trained/m.pt")
+
+
+def test_permissions(setup):
+    plain = _login("ev_plain")
+    other = _login("ev_other", role="ev_trainer")
+    created = _start(setup)
+    assert plain.get("/api/evaluate/options").status_code == 403
+    assert plain.get("/api/evaluate/").status_code == 403
+    # may train, but none of this data is theirs
+    assert other.get("/api/evaluate/options").get_json()["runs"] == []
+    assert other.get("/api/evaluate/").get_json()["evaluations"] == []
+    assert other.get(f"/api/evaluate/{created['id']}").status_code == 400
+    assert other.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": setup["new"].id}).status_code == 400
+
+
+def test_the_whole_evaluation(setup):
+    from database import EvalRunModel
+    c = setup["c"]
+    created = _start(setup)
+    assert created["status"] == "queued" and created["params"] == {"imgsz": 1280, "batch": 16, "exclude_seen": False}
+    assert created["train_best"]["metrics"]["metrics/mAP50(B)"] == 0.9
+    ev = E.claim_eval()
+    assert ev.id == created["id"] and E.claim_eval() is None
+    E.execute_eval(ev, setup["command"])
+    body = c.get(f"/api/evaluate/{ev.id}").get_json()
+    assert body["status"] == "done", body
+    assert body["metrics"] == {"metrics/mAP50(B)": 0.5}
+    assert (body["images"], body["seen_images"], body["evaluated_images"], body["seen_known"]) == (2, 1, 2, True)
+    assert "x.jpg" in body["log_tail"] and "w.jpg" in body["log_tail"]
+    # the unpacked images are gone, the plots stay (and only they are served)
+    assert not os.path.exists(os.path.join(E.eval_dir(ev.id), "data"))
+    assert body["plots"] == ["BoxPR_curve.png"]
+    assert c.get(f"/api/evaluate/{ev.id}/files/BoxPR_curve.png").status_code == 200
+    for bad in ("notes.txt", "..%2Fconfig.json", "result.json"):
+        assert c.get(f"/api/evaluate/{ev.id}/files/{bad}").status_code == 404
+    assert c.delete(f"/api/evaluate/{ev.id}").status_code == 200
+    assert not os.path.exists(E.eval_dir(ev.id)) and EvalRunModel.objects(id=ev.id).first() is None
+
+
+def test_exclude_seen_evaluates_only_the_unseen(setup):
+    c = setup["c"]
+    created = _start(setup, exclude_seen=True)
+    ev = E.claim_eval()
+    E.execute_eval(ev, setup["command"])
+    body = c.get(f"/api/evaluate/{created['id']}").get_json()
+    assert (body["images"], body["seen_images"], body["evaluated_images"]) == (2, 1, 1)
+    assert "w.jpg" in body["log_tail"] and "x.jpg" not in body["log_tail"]
+
+
+def test_nothing_left_after_excluding(setup, tmp_path):
+    from database import ExportModel
+    only = ExportModel(dataset_id=setup["ds"], tags=["YOLO", "detect", "a", "b"],
+                       path=_zip(tmp_path / "seen.zip", {"val": ["x", "y"]}))
+    only.save()
+    try:
+        c = setup["c"]
+        r = c.post("/api/evaluate/", json={"run_id": setup["run"].id, "export_id": only.id, "split": "val", "exclude_seen": True})
+        ev = E.claim_eval()
+        E.execute_eval(ev, setup["command"])
+        body = c.get(f"/api/evaluate/{r.get_json()['id']}").get_json()
+        assert body["status"] == "failed" and "nothing is left" in body["error"]
+    finally:
+        only.delete()
+
+
+def test_a_refusal_says_why(setup, monkeypatch):
+    created = _start(setup)
+    monkeypatch.setenv("FAKE_EVAL", "refuse")
+    E.execute_eval(E.claim_eval(), setup["command"])
+    body = setup["c"].get(f"/api/evaluate/{created['id']}").get_json()
+    assert body["status"] == "failed" and "does not know" in body["error"]
+
+
+def test_stopping(setup, monkeypatch):
+    from database import EvalRunModel
+    c = setup["c"]
+    queued = _start(setup)
+    assert c.delete(f"/api/evaluate/{queued['id']}").status_code == 400   # still active
+    assert c.post(f"/api/evaluate/{queued['id']}/stop").status_code == 200
+    assert EvalRunModel.objects(id=queued["id"]).first().status == "stopped"
+    assert E.claim_eval() is None
+
+    running = _start(setup)
+    ev = E.claim_eval()
+    monkeypatch.setenv("FAKE_EVAL", "slow")
+    ev.update(set__stop_requested=True)
+    E.execute_eval(ev, setup["command"])
+    row = EvalRunModel.objects(id=running["id"]).first()
+    assert row.status == "stopped" and not os.path.exists(os.path.join(E.eval_dir(row.id), "data"))
+
+
+def test_recover_marks_interrupted_evaluations_failed(setup):
+    from database import EvalRunModel
+    created = _start(setup)
+    E.claim_eval()
+    E.recover_evals()
+    row = EvalRunModel.objects(id=created["id"]).first()
+    assert row.status == "failed" and "restarted" in row.error
