@@ -633,8 +633,8 @@ export default {
   padding: 8px 12px;
   border: 0;
   border-radius: 12px;
-  background: #fff;
-  color: #212529;
+  background: var(--ca-panel);
+  color: var(--ca-text);
   font-size: 0.85rem;
   text-align: left;
   overflow: hidden;
@@ -655,8 +655,8 @@ export default {
   max-height: calc(var(--vh) - 36px);
   display: flex;
   flex-direction: column;
-  background: #fff;
-  color: #212529;
+  background: var(--ca-panel);
+  color: var(--ca-text);
   border-radius: 12px;
   overflow: hidden;
   text-align: left;
@@ -732,8 +732,8 @@ export default {
   max-width: 85%;
   padding: 6px 10px;
   border-radius: 12px;
-  background: #fff;
-  border: 1px solid #e3e7ee;
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-border);
   font-size: 0.875rem;
   line-height: 1.4;
 }
@@ -778,8 +778,8 @@ export default {
 }
 .chat-input {
   padding: 8px;
-  border-top: 1px solid #e3e7ee;
-  background: #fff;
+  border-top: 1px solid var(--ca-border);
+  background: var(--ca-panel);
 }
 .chat-tool {
   flex: none;
@@ -797,7 +797,7 @@ export default {
   height: 56px;
   border-radius: 6px;
   overflow: hidden;
-  background: #f1f3f5;
+  background: var(--ca-surface);
 }
 .pending img {
   width: 100%;
@@ -837,10 +837,10 @@ export default {
   font-size: 14px;
 }
 .chat-emoji {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   margin-bottom: 6px;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .emoji-tabs {
   display: flex;
@@ -874,7 +874,7 @@ export default {
   padding: 0;
 }
 .emoji:hover {
-  background: #f1f3f5;
+  background: var(--ca-surface);
 }
 .chat-photos {
   display: grid;
@@ -898,7 +898,7 @@ export default {
 .chat-photo {
   border: 0;
   padding: 0;
-  background: #e9ecef;
+  background: var(--ca-surface);
   border-radius: 8px;
   overflow: hidden;
   cursor: zoom-in;

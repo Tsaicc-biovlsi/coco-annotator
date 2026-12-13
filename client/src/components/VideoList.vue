@@ -498,13 +498,13 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  background: #f1f5fb;
+  background: rgba(91,108,255,.10);
   border: 1px solid #dbe5f3;
   border-radius: 6px;
   padding: 6px 10px;
 }
 .video-card {
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 8px;
 }

@@ -11,7 +11,8 @@ from flask_socketio import (
 )
 from flask_login import current_user
 
-from database import ImageModel, AnnotationModel, SessionEvent
+from database import ImageModel, AnnotationModel, SessionEvent, DatasetModel
+from . import edit_lock
 from config import Config
 
 import logging
@@ -29,6 +30,11 @@ socketio = SocketIO(async_mode='threading')
 
 # who has the app open right now: username -> socket ids (one web worker)
 ONLINE = {}
+
+# edit-lock sessions in this process: socket id -> (username, image_id).
+# The lock itself is in the database; this only refcounts one user's tabs
+# so closing one tab does not release the lock another tab still uses.
+LOCK_SESSIONS = {}
 
 
 def is_online(username):
@@ -83,6 +89,9 @@ def annotation(data):
         return
     if current_user.editable_images.filter(id=image_id).only('id').first() is None:
         return
+    lock_holder = edit_lock.holder(image_id)
+    if lock_holder and lock_holder != current_user.username:
+        return  # read-only viewer: their edits must not reach the editor
     # not back to the sender: an echo arriving after a newer local edit
     # would put the older shape back (e.g. a box rotating back)
     emit('annotation', data, room=image_id, include_self=False)
@@ -101,6 +110,28 @@ def _presence(image_id, dataset_id, active):
         emit('annotating', payload, room=dataset_room(dataset_id), include_self=False)
 
 
+def _emit_lock(image_id):
+    payload = {'image_id': image_id, 'holder': edit_lock.holder(image_id)}
+    emit('edit_lock', payload, room=image_id)
+    return payload
+
+
+def _can_force(image):
+    if getattr(current_user, 'is_admin', False):
+        return True
+    dataset = DatasetModel.objects(id=image.dataset_id).only('owner').first()
+    return bool(dataset and dataset.owner == current_user.username)
+
+
+def _release_lock(image_id):
+    """Release our edit lock unless another of our tabs still holds it."""
+    LOCK_SESSIONS.pop(request.sid, None)
+    still = any(u == current_user.username and i == image_id
+                for u, i in LOCK_SESSIONS.values())
+    if not still and edit_lock.release(image_id, current_user.username):
+        _emit_lock(image_id)
+
+
 def _stop_annotating(image_id, idle_seconds=0):
     """Close the annotating session on an image (time log, presence).
     ``idle_seconds``: how long before now the person last did something
@@ -113,6 +144,7 @@ def _stop_annotating(image_id, idle_seconds=0):
     image.add_event(SessionEvent.create(start, current_user, end=end))
     image.update(pull__annotating=current_user.username)
     _presence(image_id, image.dataset_id, False)
+    _release_lock(image_id)
 
 
 @socketio.on('watch_dataset')
@@ -182,12 +214,24 @@ def annotating(data):
             _stop_annotating(previous)
             session['annotating'] = None
         join_room(image_id)
-        if editing and previous != image_id:
-            logger.info(f'{current_user.username} has started annotating image {image_id}')
-            session['annotating'] = image_id
-            session['annotating_time'] = time.time()
-            image.update(add_to_set__annotating=current_user.username)
-            _presence(image_id, image.dataset_id, True)
+        if editing:
+            force = bool(data.get('force')) and _can_force(image)
+            acquired, lock_holder = edit_lock.acquire(
+                image_id, current_user.username, force=force)
+            if acquired:
+                LOCK_SESSIONS[request.sid] = (current_user.username, image_id)
+            payload = _emit_lock(image_id)
+            payload['you'] = acquired
+            payload['can_force'] = _can_force(image)
+            if previous != image_id:
+                logger.info(f'{current_user.username} has started annotating image {image_id}')
+                session['annotating'] = image_id
+                session['annotating_time'] = time.time()
+                image.update(add_to_set__annotating=current_user.username)
+                _presence(image_id, image.dataset_id, True)
+            return payload
+        return {'image_id': image_id, 'holder': edit_lock.holder(image_id),
+                'you': False, 'can_force': False}
     else:
         # idle (no input for a while, tab hidden): the time stops, but the
         # page keeps getting the image's live updates
@@ -232,4 +276,6 @@ def disconnect():
         image_id = session.get('annotating')
         if image_id is not None:
             _stop_annotating(image_id)
+        else:
+            LOCK_SESSIONS.pop(request.sid, None)
                

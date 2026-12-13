@@ -2,16 +2,13 @@
   <div>
     <div style="padding-top: 55px" />
     <div
-      class="album py-5 bg-light"
+      class="album py-4 bg-light user-page"
       style="overflow: auto; height: calc(var(--vh) - 55px)"
     >
-      <div class="container">
-        <h2 class="text-center">{{ $t('user.hello', { name: displayName }) }}</h2>
-
-        <br />
-        <div style="text-align: left">
-          <h4>{{ $t('user.changePassword') }}</h4>
-          <br />
+      <div class="container" style="max-width: 640px">
+        <div class="ca-page-head"><h3 class="mb-1"><i class="fa fa-user-circle-o" /> {{ $t('user.hello', { name: displayName }) }}</h3></div>
+        <div class="card shadow-sm p-4" style="text-align: left">
+          <h5 class="mb-3">{{ $t('user.changePassword') }}</h5>
           <form>
             <div class="mb-3">
               <label>{{ $t('user.currentPassword') }}</label>

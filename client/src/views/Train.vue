@@ -3,33 +3,54 @@
     <div style="padding-top: 55px" />
     <div class="bg-light train-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-graduation-cap" /> {{ $t('train.title') }}</h3>
             <div class="text-muted small">{{ $t('train.subtitle') }}</div>
           </div>
-          <div v-if="status" class="d-flex flex-wrap gap-2 align-items-center justify-content-end">
-            <span
-              v-for="tr in status.trainers || []"
-              :key="tr.name"
-              class="trainer-pill"
-              :class="tr.alive ? (tr.run_id ? 'busy' : tr.gpu && tr.gpu.busy ? 'other' : 'ok') : 'down'"
-              :title="trainerTitle(tr)"
-            >
-              <i class="fa me-1" :class="tr.kind === 'remote' ? 'fa-server' : 'fa-desktop'" />
-              <b>{{ tr.name }}</b>
-              <span v-if="tr.device" class="fw-normal"> · {{ tr.device }}</span>
-              <span class="fw-normal"> · {{ trainerState(tr) }}</span>
-              <span v-if="tr.alive && tr.gpu && tr.gpu.mem_total" class="fw-normal gpu-use">
-                · {{ gpuUse(tr.gpu) }}
-              </span>
-            </span>
-            <span v-if="!(status.trainers || []).length" class="trainer-pill down">
-              <i class="fa fa-exclamation-circle" /> {{ $t('train.down') }}
-            </span>
-            <button v-if="status.can_manage" type="button" class="btn btn-sm btn-outline-secondary" @click="toggleServers">
+          <div v-if="status && status.can_manage" class="d-flex align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-secondary" @click="toggleServers">
               <i class="fa fa-server" /> {{ $t('train.servers.manage') }}
             </button>
+          </div>
+        </div>
+
+        <!-- training server status cards -->
+        <div v-if="status" class="trainer-cards mb-3">
+          <div
+            v-for="tr in status.trainers || []"
+            :key="tr.name"
+            class="trainer-card"
+            :class="trainerKind(tr)"
+            :title="trainerTitle(tr)"
+          >
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa" :class="tr.kind === 'remote' ? 'fa-server' : 'fa-desktop'" />
+              <b class="text-truncate">{{ tr.name }}</b>
+              <span class="trainer-state ms-auto text-nowrap">
+                <i class="fa fa-circle" /> {{ trainerState(tr) }}
+              </span>
+            </div>
+            <div class="trainer-device text-truncate" :title="tr.device || ''">{{ tr.device || '—' }}</div>
+            <template v-if="tr.alive && tr.gpu && tr.gpu.mem_total">
+              <div class="trainer-metric">
+                <span>GPU</span>
+                <span class="trainer-bar"><span :style="{ width: gpuPct(tr.gpu.util) + '%' }" /></span>
+                <span class="trainer-num">{{ tr.gpu.util }}%</span>
+              </div>
+              <div class="trainer-metric">
+                <span>{{ $t('train.servers.gpuMem') }}</span>
+                <span class="trainer-bar"><span :style="{ width: memPct(tr.gpu) + '%' }" /></span>
+                <span class="trainer-num">{{ gpuMem(tr.gpu) }}</span>
+              </div>
+            </template>
+            <div v-else class="trainer-metric trainer-nodata">{{ $t('train.servers.noGpuData') }}</div>
+          </div>
+          <div v-if="!(status.trainers || []).length" class="trainer-card down">
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa fa-exclamation-circle" />
+              <b>{{ $t('train.down') }}</b>
+            </div>
           </div>
         </div>
 
@@ -890,10 +911,21 @@ export default {
       if (tr.gpu && tr.gpu.busy) return this.$t("train.servers.gpuElsewhere");
       return this.$t("train.servers.idle");
     },
-    /** GPU memory and load, e.g. 9.0 / 16 GB · 97% */
-    gpuUse(g) {
+    /** card colour: idle (green) / busy (orange) / offline (grey) */
+    trainerKind(tr) {
+      if (!tr.alive) return "down";
+      return tr.run_id || (tr.gpu && tr.gpu.busy) ? "busy" : "idle";
+    },
+    gpuPct(util) {
+      return Math.min(100, Math.max(0, util || 0));
+    },
+    memPct(g) {
+      return g.mem_total ? Math.min(100, Math.round((100 * g.mem_used) / g.mem_total)) : 0;
+    },
+    /** GPU memory, e.g. 9.0 / 16 GB */
+    gpuMem(g) {
       const gb = mb => (mb / 1024).toFixed(mb >= 10240 ? 0 : 1);
-      return `${gb(g.mem_used)} / ${gb(g.mem_total)} GB · ${g.util}%`;
+      return `${gb(g.mem_used)} / ${gb(g.mem_total)} GB`;
     },
     trainerTitle(tr) {
       if (!tr.alive) return this.$t("train.servers.offlineHint");
@@ -1182,34 +1214,94 @@ export default {
   padding-left: 16px;
   padding-right: 16px;
 }
-.trainer-pill {
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 0.85rem;
+.trainer-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.trainer-card {
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-border);
+  border-left: 3px solid var(--ca-border-strong);
+  border-radius: var(--ca-radius);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--ca-text);
+}
+.trainer-card .trainer-state {
+  font-size: 0.8rem;
   font-weight: 600;
 }
-.trainer-pill.ok {
-  background: #d1e7dd;
-  color: #0f5132;
+.trainer-card .trainer-state .fa-circle {
+  font-size: 0.55rem;
+  vertical-align: 2px;
 }
-.trainer-pill.other {
-  background: #ffe5d0;
-  color: #8a3b00;
+.trainer-card.idle {
+  border-left-color: #2fbf71;
 }
-.trainer-pill .gpu-use {
+.trainer-card.idle .trainer-state {
+  color: #4ade80;
+}
+.trainer-card.busy {
+  border-left-color: #f59e0b;
+}
+.trainer-card.busy .trainer-state {
+  color: #fbbf24;
+}
+.trainer-card.down {
+  color: var(--ca-text-muted);
+}
+.trainer-card.down .trainer-state {
+  color: #9aa3b5;
+}
+.trainer-device {
+  color: var(--ca-text-muted);
+  font-size: 0.8rem;
+  margin: 2px 0 8px;
+}
+.trainer-metric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--ca-text-muted);
+  margin-top: 5px;
+}
+.trainer-metric > span:first-child {
+  flex: 0 0 34px;
+}
+.trainer-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ca-surface);
+  overflow: hidden;
+}
+.trainer-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ca-primary);
+  transition: width 0.4s ease;
+}
+.trainer-card.busy .trainer-bar > span {
+  background: #f59e0b;
+}
+.trainer-card.idle .trainer-bar > span {
+  background: #2fbf71;
+}
+.trainer-num {
+  flex: 0 0 auto;
+  min-width: 76px;
+  text-align: right;
+  color: var(--ca-text);
   font-variant-numeric: tabular-nums;
-  opacity: 0.8;
 }
-.trainer-pill.busy {
-  background: #cfe2ff;
-  color: #084298;
+.trainer-nodata {
+  margin-top: 0;
 }
 .server-name {
   max-width: 220px;
-}
-.trainer-pill.down {
-  background: #fff3cd;
-  color: #664d03;
 }
 .variants {
   display: flex;
@@ -1224,7 +1316,7 @@ export default {
   padding: 1px 6px;
 }
 .uploads {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   max-height: 180px;
   overflow: auto;
@@ -1236,24 +1328,24 @@ export default {
   padding: 4px 8px;
   margin: 0;
   cursor: pointer;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--ca-border);
   min-width: 0;
 }
 .upload-row.on {
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
 }
 .aug-detail {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   padding: 6px 10px;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .best-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 14px;
-  background: #fff8e1;
+  background: rgba(255,193,7,.12);
   border: 1px solid #ffe8a1;
   border-radius: 8px;
   padding: 6px 10px;
@@ -1270,7 +1362,7 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 .command {
-  background: #f1f3f5;
+  background: var(--ca-surface);
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 0.75rem;
@@ -1279,7 +1371,7 @@ export default {
   margin: 0;
 }
 .run {
-  border-bottom: 1px solid #e9ecef;
+  border-bottom: 1px solid var(--ca-border);
 }
 .run:last-child {
   border-bottom: 0;
@@ -1291,7 +1383,7 @@ export default {
   padding: 8px 2px;
 }
 .run-head:hover {
-  background: #f8f9fa;
+  background: var(--ca-surface);
 }
 .run-name {
   flex: 1 1 auto;

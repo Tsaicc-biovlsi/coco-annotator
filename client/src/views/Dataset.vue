@@ -6,26 +6,26 @@
       class="bg-light"
       :style="{ 'margin-left': (narrow ? 0 : sidebar.width) + 'px' }"
     >
-      <nav class="nav border-bottom shadow-sm" :class="{ 'nav-scroll': narrow }" style="background-color: #4b5162">
+      <nav class="nav dataset-tabs border-bottom" :class="{ 'nav-scroll': narrow }" style="background-color: var(--ca-panel)">
         <a v-if="narrow" class="btn tab text-white" @click="sidebarOpen = !sidebarOpen">
           <i class="fa fa-sliders" aria-hidden="true"></i> {{ $t('dataset.tools') }}
         </a>
-        <a class="btn tab" @click="tab = 'images'" :style="{'color': tab == 'images' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'images' }" @click="tab = 'images'">
           <i class="fa fa-picture-o" aria-hidden="true"></i> {{ $t('dataset.images') }}
         </a>
-        <a class="btn tab" @click="tab = 'progress'" :style="{'color': tab == 'progress' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'progress' }" @click="tab = 'progress'">
           <i class="fa fa-tasks" aria-hidden="true"></i> {{ $t('review.tab') }}
         </a>
-        <a class="btn tab" @click="tab = 'exports'" :style="{'color': tab == 'exports' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'exports' }" @click="tab = 'exports'">
           <i class="fa fa-share" aria-hidden="true"></i> {{ $t('dataset.exports') }}
         </a>
-        <a class="btn tab" @click="tab = 'members'" :style="{'color': tab == 'members' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'members' }" @click="tab = 'members'">
           <i class="fa fa-users" aria-hidden="true"></i> {{ $t('dataset.members') }}
         </a>
-        <a class="btn tab" @click="tab = 'health'" :style="{'color': tab == 'health' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'health' }" @click="tab = 'health'">
           <i class="fa fa-bar-chart" aria-hidden="true"></i> {{ $t('dataset.statistics') }}
         </a>
-        <a class="btn tab" @click="tab = 'settings'" :style="{'color': tab == 'settings' ? 'white' : 'darkgray'}">
+        <a class="btn tab" :class="{ active: tab == 'settings' }" @click="tab = 'settings'">
           <i class="fa fa-cog" aria-hidden="true"></i> {{ $t('dataset.settings') }}
         </a>
       </nav>
@@ -244,10 +244,10 @@
     >
       <div style="padding-top: 10px" />
       <h3>{{ dataset.name }}</h3>
-      <p class="text-center" style="color: lightgray">
+      <p class="text-center sidebar-count">
         <i18n-t keypath="dataset.totalImages" tag="span">
-          <template #images><strong style="color: white">{{ imageCount }}</strong></template>
-          <template #pages><strong style="color: white">{{ pages }}</strong></template>
+          <template #images><strong>{{ imageCount }}</strong></template>
+          <template #pages><strong>{{ pages }}</strong></template>
         </i18n-t>
       </p>
       <div class="row justify-content-md-center sidebar-section-buttons">
@@ -320,8 +320,8 @@
         </button>
       </div>
       <hr>
-      <h6 class="sidebar-title text-center">{{ $t('dataset.subdirectories') }}</h6>
-      <div class="sidebar-section" style="max-height: 30%; color: lightgray">
+      <h6 class="sidebar-title">{{ $t('dataset.subdirectories') }}</h6>
+      <div class="sidebar-section" style="max-height: 30%">
         <div v-if="subdirectories.length > 0">
           <button
             v-for="(subdirectory, subId) in subdirectories"
@@ -333,15 +333,15 @@
             {{ subdirectory }}
           </button>
         </div>
-        <p v-else style="margin: 0; font-size: 13px; color: gray">
+        <p v-else class="sidebar-empty">
           {{ $t('dataset.noSubdirectoryFound') }}
         </p>
       </div>
       <hr>
-      <h6 class="sidebar-title text-center">{{ $t('dataset.filteringOptions') }}</h6>
+      <h6 class="sidebar-title">{{ $t('dataset.filteringOptions') }}</h6>
       <div
         class="sidebar-section"
-        style="max-height: 30%; color: lightgray"
+        style="max-height: 30%"
       >
         <PanelString :name="$t('dataset.contains')" v-model:value="query.file_name__icontains" @submit="updatePage" />
         <PanelToggle :name="$t('dataset.showAnnotated')" v-model:value="panel.showAnnotated" />
@@ -353,7 +353,7 @@
       </div>
         <div
           class="sidebar-section"
-          style="max-height: 30%; color: lightgray"
+          style="max-height: 30%"
         >
           <div class="mb-3">
             <label>{{ $t('dataset.showAnnotatedCategories') }} </label>
@@ -1055,7 +1055,7 @@ export default {
       let el = this.$refs.sidebar;
       if (canDrag) {
         this.$el.style.cursor = "ew-resize";
-        el.style.borderRight = "4px solid #383c4a";
+        el.style.borderRight = "4px solid var(--ca-surface)";
       } else {
         this.$el.style.cursor = "default";
         el.style.borderRight = "";
@@ -1176,7 +1176,7 @@ export default {
   z-index: 1;
   top: 0;
   left: 0;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
   overflow-x: hidden;
   padding-top: 60px;
 }
@@ -1213,20 +1213,89 @@ export default {
   scrollbar-width: none;
 }
 
+.dataset-tabs {
+  gap: 2px;
+  padding: 0 10px;
+}
+.dataset-tabs .tab {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  padding: 12px 14px;
+  color: var(--ca-text-muted);
+  font-weight: 600;
+  background: transparent;
+}
+.dataset-tabs .tab:hover {
+  color: var(--ca-text);
+  background-color: var(--ca-surface);
+}
+.dataset-tabs .tab.active {
+  color: #fff;
+}
+.dataset-tabs .tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--ca-primary);
+}
+.sidebar h3 {
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: 650;
+  margin: 6px 10px 2px;
+  overflow-wrap: anywhere;
+}
+.sidebar-count {
+  color: var(--ca-text-muted);
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+.sidebar-count strong {
+  color: var(--ca-text);
+}
 .sidebar-title {
-  color: white;
+  color: var(--ca-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  margin: 14px 14px 8px;
+}
+.sidebar-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ca-text-muted);
 }
 
 .sidebar-section-buttons {
-  margin: 5px;
+  margin: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sidebar-section-buttons .btn {
+  border-radius: var(--ca-radius-sm);
+  font-weight: 600;
 }
 
 .sidebar-section {
-  margin: 5px;
-  border-radius: 5px;
-  background-color: #383c4a;
-  padding: 0 5px 2px 5px;
+  margin: 0 12px 4px;
+  border-radius: var(--ca-radius-sm);
+  border: 1px solid var(--ca-border);
+  background-color: var(--ca-surface);
+  padding: 10px;
   overflow: auto;
+  color: var(--ca-text);
+}
+.sidebar hr {
+  border-color: var(--ca-border);
+  margin: 14px 12px 0;
+  opacity: 1;
 }
 
 .exports-tab {
@@ -1252,7 +1321,7 @@ export default {
   white-space: normal;
 }
 .aug-op {
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
   color: #084298;
   border-radius: 999px;
   padding: 0 6px;

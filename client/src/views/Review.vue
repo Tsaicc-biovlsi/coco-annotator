@@ -949,8 +949,8 @@ export default {
 }
 .qr-bar {
   padding: 8px 16px;
-  background: #2a2f3c;
-  border-bottom: 1px solid #383e4c;
+  background: var(--ca-panel);
+  border-bottom: 1px solid var(--ca-border);
 }
 .qr-grid {
   flex: 1;
@@ -1230,7 +1230,7 @@ export default {
   z-index: 1051;
   width: 270px;
   padding: 10px;
-  background: #2a2f3c;
+  background: var(--ca-panel);
   border: 1px solid #454c5c;
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);

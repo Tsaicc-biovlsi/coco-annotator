@@ -280,12 +280,12 @@ export default {
   gap: 6px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
   color: #0a58ca;
   font-size: 0.85rem;
 }
 .chip.bad {
-  background: #f8d7da;
+  background: rgba(220,53,69,.18);
   color: #842029;
 }
 .chip .fa {
@@ -315,7 +315,7 @@ export default {
   text-align: left;
 }
 .suggest-item.active {
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
 }
 .member {
   padding: 8px 0;

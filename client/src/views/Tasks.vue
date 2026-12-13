@@ -3,7 +3,7 @@
     <div style="padding-top: 55px" />
     <div class="bg-light tasks-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-tasks" /> {{ $t('tasks.tasks') }}</h3>
             <div class="text-muted small">{{ $t('tasks.subtitle') }}</div>
@@ -44,7 +44,7 @@
         </div>
 
         <div class="card shadow-sm task-list">
-          <div v-if="!filtered.length" class="text-center text-muted py-5">
+          <div v-if="!filtered.length" class="ca-empty">
             <i class="fa fa-check-circle-o fa-3x d-block mb-2" />
             {{ tasks.length ? $t('exportCategories.noMatch') : $t('tasks.none') }}
           </div>
@@ -217,7 +217,7 @@ export default {
 .stat {
   border: 1px solid #e3e7ec;
   padding: 12px 14px;
-  background: #fff;
+  background: var(--ca-panel);
   border-radius: 10px;
   transition: border-color 120ms, box-shadow 120ms;
 }
@@ -236,19 +236,19 @@ export default {
   align-items: center;
   justify-content: center;
   font-size: 1rem;
-  background: #eef1f5;
-  color: #495057;
+  background: var(--ca-surface);
+  color: var(--ca-text);
 }
 .stat.running .stat-icon {
-  background: #e8f0fb;
+  background: rgba(91,108,255,.14);
   color: #2a78d6;
 }
 .stat.done .stat-icon {
-  background: #e6f6ef;
+  background: rgba(25,135,84,.16);
   color: #1a9e6e;
 }
 .stat.problems .stat-icon {
-  background: #fdecec;
+  background: rgba(220,53,69,.14);
   color: #d63a3a;
 }
 .stat-value {

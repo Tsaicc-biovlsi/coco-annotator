@@ -1,6 +1,7 @@
 <template>
   <div
-    class="card"
+    class="card category-card"
+    :class="{ 'category-current': isCurrent }"
     v-show="showCategory"
     :style="{
       'background-color': backgroundColor,
@@ -31,7 +32,8 @@
           :aria-controls="'collapse' + category.id"
           @click="onClick"
         >
-          {{ category.name }} ({{ category.annotations.length }})
+          {{ category.name }}
+          <span class="category-count" :class="{ empty: category.annotations.length === 0 }">{{ category.annotations.length }}</span>
         </button>
 
         <i
@@ -630,7 +632,7 @@ export default {
   height: 22px;
   font-size: 13px;
   padding: 2px;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
 }
 
 .category-icon {
@@ -705,4 +707,18 @@ export default {
 .solo-icon.on {
   color: #ffc107;
 }
+
+.category-card { margin-bottom: 4px; border-radius: 8px; overflow: hidden; }
+.category-card.category-current {
+  border-color: var(--ca-primary) !important;
+  box-shadow: 0 0 0 1px var(--ca-primary), inset 3px 0 0 var(--ca-primary);
+}
+.category-card .card-header:hover { background: var(--ca-surface-hover); }
+.category-count {
+  display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px;
+  border-radius: 999px; background: var(--ca-primary); color: #fff;
+  font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
+  vertical-align: middle;
+}
+.category-count.empty { background: var(--ca-surface); color: var(--ca-text-muted); }
 </style>

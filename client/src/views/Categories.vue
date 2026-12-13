@@ -3,7 +3,7 @@
     <div style="padding-top: 55px" />
     <div class="bg-light categories-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1">
               <i class="fa fa-tags" /> {{ $t('categories.categories') }}
@@ -21,7 +21,7 @@
           <button
             v-if="$store.getters['user/can']('create_categories')"
             type="button"
-            class="btn btn-sm btn-success"
+            class="btn btn-sm btn-primary"
             @click="openCreate(selectedPath ? [selectedPath] : [])"
           >
             <i class="fa fa-plus" /> {{ $t('categories.create') }}
@@ -31,7 +31,7 @@
           </button>
         </div>
 
-        <p v-if="categories.length < 1" class="text-center text-muted py-5">
+        <p v-if="categories.length < 1" class="ca-empty">
           <i class="fa fa-tags fa-3x d-block mb-2" />{{ $t('categories.youNeedToCreateA') }}
         </p>
         <div v-else class="row g-3">
@@ -443,7 +443,7 @@ export default {
   margin: 3px 0;
   padding: 0;
   float: right;
-  color: black;
+  color: var(--ca-text);
 }
 
 .categories-page {
@@ -468,7 +468,7 @@ export default {
   font-size: 0.9rem;
 }
 .tree-special:hover {
-  background: #eef1f5;
+  background: var(--ca-surface);
 }
 .tree-special.active {
   background: #2a78d6;
@@ -476,8 +476,8 @@ export default {
 }
 .count {
   font-size: 0.72rem;
-  color: #868e96;
-  background: #e9ecef;
+  color: var(--ca-text-muted);
+  background: var(--ca-surface);
   border-radius: 999px;
   padding: 0 7px;
 }
@@ -502,12 +502,12 @@ export default {
   padding: 8px 10px;
   border: 1px solid #e3e7ec;
   border-radius: 8px;
-  background: #fff;
+  background: var(--ca-panel);
   font-size: 0.9rem;
 }
 .folder-tile:hover {
   border-color: #2a78d6;
-  background: #f4f8fe;
+  background: rgba(91,108,255,.10);
 }
 .folder-tile .fa-folder {
   color: #e0a526;

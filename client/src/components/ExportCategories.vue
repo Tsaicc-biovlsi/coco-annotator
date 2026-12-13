@@ -215,7 +215,7 @@ export default {
 }
 .parent-hint {
   font-size: 0.75rem;
-  color: #6c757d;
+  color: var(--ca-text-muted);
   margin-left: 4px;
 }
 .category-list {

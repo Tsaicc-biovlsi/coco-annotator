@@ -738,7 +738,7 @@ export default {
 .pick-list {
   max-height: 360px;
   overflow-y: auto;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 4px 8px;
 }
@@ -765,7 +765,7 @@ export default {
   gap: 4px;
   position: relative;
   cursor: pointer;
-  color: #6c757d;
+  color: var(--ca-text-muted);
   font-size: 0.85rem;
 }
 .export-steps li.disabled {
@@ -788,8 +788,8 @@ export default {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 2px solid #ced4da;
-  background: #fff;
+  border: 2px solid var(--ca-border);
+  background: var(--ca-panel);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -815,7 +815,7 @@ export default {
   gap: 2px;
   height: 100%;
   padding: 0.6rem 0.75rem;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 0.5rem;
   cursor: pointer;
   margin: 0;
@@ -829,13 +829,13 @@ export default {
   background: rgba(13, 110, 253, 0.05);
 }
 .export-summary {
-  background: #f8f9fa;
+  background: var(--ca-surface);
   border-radius: 0.5rem;
   padding: 0.6rem 0.75rem;
 }
 .zip-tree {
-  background: #f8f9fa;
-  border: 1px solid #e9ecef;
+  background: var(--ca-surface);
+  border: 1px solid var(--ca-border);
   border-radius: 0.375rem;
   padding: 0.5rem 0.75rem;
   white-space: pre;

@@ -151,7 +151,7 @@ export default {
 }
 
 .navbar {
-  background-color: #383c4a;
+  background-color: var(--ca-surface);
 }
 
 .left {

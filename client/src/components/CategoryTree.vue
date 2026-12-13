@@ -63,10 +63,10 @@ export default {
   border-radius: 6px;
   cursor: pointer;
   font-size: 0.9rem;
-  color: #343a40;
+  color: var(--ca-text);
 }
 .tree-row:hover {
-  background: #eef1f5;
+  background: var(--ca-surface);
 }
 .tree-row.active {
   background: #2a78d6;
@@ -94,8 +94,8 @@ export default {
 }
 .count {
   font-size: 0.72rem;
-  color: #868e96;
-  background: #e9ecef;
+  color: var(--ca-text-muted);
+  background: var(--ca-surface);
   border-radius: 999px;
   padding: 0 7px;
 }

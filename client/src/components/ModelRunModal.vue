@@ -369,12 +369,12 @@ export default {
 <style scoped>
 .note {
   white-space: pre-wrap;
-  color: #495057;
+  color: var(--ca-text);
   border-left: 3px solid #2a78d6;
   padding-left: 6px;
 }
 .box-option {
-  border-left: 3px solid #e9ecef;
+  border-left: 3px solid var(--ca-border);
   padding-left: 6px;
 }
 .class-map {
@@ -388,6 +388,6 @@ export default {
 .upload-section {
   margin-top: 1rem;
   padding-top: 0.75rem;
-  border-top: 1px solid #dee2e6;
+  border-top: 1px solid var(--ca-border);
 }
 </style>

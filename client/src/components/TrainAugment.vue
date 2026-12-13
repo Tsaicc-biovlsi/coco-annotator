@@ -191,12 +191,12 @@ export default {
   border: 1px solid transparent;
 }
 .chip.on {
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
   color: #084298;
 }
 .chip.off {
-  background: #f1f3f5;
-  color: #868e96;
+  background: var(--ca-surface);
+  color: var(--ca-text-muted);
   text-decoration: line-through;
 }
 .chip.custom {

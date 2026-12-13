@@ -54,7 +54,7 @@ def create_app():
     socketio.init_app(flask, message_queue=Config.CELERY_BROKER_URL)
     # Remove all poeple who were annotating when
     # the server shutdown
-    ImageModel.objects.update(annotating=[])
+    ImageModel.objects.update(annotating=[], edit_lock_user='', edit_lock_at=None)
     thumbnails.generate_thumbnails()
 
     return flask

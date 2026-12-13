@@ -69,7 +69,7 @@ export default {
   gap: 2px;
   height: 100%;
   padding: 0.5rem 0.65rem;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 0.5rem;
   cursor: pointer;
   margin: 0;

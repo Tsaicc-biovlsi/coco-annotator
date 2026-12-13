@@ -56,7 +56,19 @@
     "nothingToClear": "This image has no annotations.",
     "noPreviousImage": "There is no previous image to copy from",
     "nothingToCopy": "The previous image has no annotations to copy (or a different size)",
-    "copiedPrevious": "Copied {n} annotations from the previous image; Ctrl+Z takes them back"
+    "copiedPrevious": "Copied {n} annotations from the previous image; Ctrl+Z takes them back",
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
+    "saving": "Saving…",
+    "loading": "Loading…",
+    "unsavedChanges": "Unsaved changes",
+    "saved": "Saved",
+    "editLockedBy": "{user} is editing this image. You are in read-only mode.",
+    "takeOver": "Take over editing",
+    "forceTakeOver": "Force take over",
+    "lockTaken": "{user} took over editing. You are now read-only.",
+    "lockFree": "The editor left. You can take over editing.",
+    "lockAcquired": "You now have editing rights."
   },
   "auth": {
     "confirmPassword": "Confirm Password",
@@ -614,7 +626,8 @@
     "needsBox": "{tool} (draw a BBox for this annotation first)",
     "nothingToUndo": "Nothing to undo",
     "tool": "{tool} Tool",
-    "undoLast": "Undo (Last Action: {name} {action})"
+    "undoLast": "Undo (Last Action: {name} {action})",
+    "save": "Save"
   },
   "undo": {
     "all": "All",
@@ -1743,6 +1756,8 @@
       "offline": "offline",
       "offlineHint": "this trainer is not reporting (not running or unreachable)",
       "idle": "idle",
+      "gpuMem": "VRAM",
+      "noGpuData": "No GPU data",
       "training": "training #{id}",
       "newToken": "New token",
       "newTokenConfirm": "Make a new token for \"{name}\"? The old one stops working at once; put the new one on that server.",

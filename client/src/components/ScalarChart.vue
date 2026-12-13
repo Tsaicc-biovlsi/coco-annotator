@@ -195,10 +195,10 @@ export default {
 
 <style scoped>
 .scalar-chart {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   padding: 8px 10px 6px;
-  background: #fff;
+  background: var(--ca-panel);
   height: 100%;
 }
 .head {
@@ -228,11 +228,11 @@ export default {
   display: block;
 }
 .grid line {
-  stroke: #f1f3f5;
+  stroke: var(--ca-border);
 }
 .axis text {
   font-size: 10px;
-  fill: #868e96;
+  fill: var(--ca-text-muted);
   font-variant-numeric: tabular-nums;
 }
 .line {
@@ -256,7 +256,7 @@ export default {
   fill: #b58900;
 }
 .cursor {
-  stroke: #adb5bd;
+  stroke: var(--ca-text-muted);
   stroke-dasharray: 3 3;
 }
 .tip {
@@ -276,7 +276,7 @@ export default {
   transform: translateX(calc(-100% - 10px));
 }
 .tip-x {
-  color: #ced4da;
+  color: var(--ca-text);
 }
 .tip-row {
   display: flex;
@@ -285,14 +285,14 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 .tip .text-muted {
-  color: #adb5bd !important;
+  color: var(--ca-text-muted) !important;
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
   font-size: 0.72rem;
-  color: #495057;
+  color: var(--ca-text);
 }
 .swatch {
   display: inline-block;

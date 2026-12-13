@@ -23,7 +23,7 @@ export default {
 <style scoped>
 .tool-input-button {
   height: 20px;
-  border-color: #4b5162;
+  border-color: var(--ca-border);
   padding: 0 0 0 11px;
   font-size: 12px;
   width: 100%;
@@ -31,6 +31,6 @@ export default {
 
 .tool-input-button:hover {
   border-color: lightgray;
-  background-color: white;
+  background-color: var(--ca-panel);
 }
 </style>

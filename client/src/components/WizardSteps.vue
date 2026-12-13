@@ -43,7 +43,7 @@ export default {
   gap: 4px;
   position: relative;
   cursor: pointer;
-  color: #6c757d;
+  color: var(--ca-text-muted);
   font-size: 0.85rem;
 }
 .wizard-steps li.disabled {
@@ -66,8 +66,8 @@ export default {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 2px solid #ced4da;
-  background: #fff;
+  border: 2px solid var(--ca-border);
+  background: var(--ca-panel);
   display: flex;
   align-items: center;
   justify-content: center;

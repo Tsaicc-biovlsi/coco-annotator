@@ -391,7 +391,7 @@ export default {
 
 <style scoped>
 .sheet {
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   max-height: 52vh;
   overflow: auto;
@@ -400,17 +400,17 @@ export default {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #f1f3f5;
+  background: var(--ca-surface);
   font-size: 0.8rem;
   font-weight: 600;
-  color: #495057;
-  border-bottom: 1px solid #dee2e6;
+  color: var(--ca-text);
+  border-bottom: 1px solid var(--ca-border);
   white-space: nowrap;
 }
 .sheet td,
 .sheet th {
   padding: 0;
-  border-right: 1px solid #f1f3f5;
+  border-right: 1px solid var(--ca-border);
 }
 .sheet th {
   padding: 6px 8px;
@@ -421,7 +421,7 @@ export default {
   text-align: center;
   color: #adb5bd;
   font-size: 0.75rem;
-  background: #fafbfc;
+  background: var(--ca-surface);
 }
 .sheet td.del,
 .sheet th.del {
@@ -443,7 +443,7 @@ td.status-col {
   font-size: 0.9rem;
 }
 .cell:focus {
-  background: #fff;
+  background: var(--ca-panel);
   box-shadow: inset 0 0 0 2px #2a78d6;
 }
 .mono {
@@ -457,13 +457,13 @@ td.mono {
   padding: 6px 8px;
 }
 .row-bad {
-  background: #fff5f5;
+  background: rgba(220,53,69,.10);
 }
 .row-exists {
-  background: #f8f9fa;
+  background: var(--ca-surface);
 }
 .row-exists .cell {
-  color: #868e96;
+  color: var(--ca-text-muted);
 }
 .status {
   font-size: 0.78rem;
@@ -476,11 +476,11 @@ td.mono {
   color: #d63a3a;
 }
 .status.exists {
-  color: #868e96;
+  color: var(--ca-text-muted);
 }
 .default-pw {
-  background: #f8f9fb;
-  border: 1px solid #e9ecef;
+  background: var(--ca-surface);
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 8px 12px;
 }
@@ -497,15 +497,15 @@ td.mono {
   border: 1px solid transparent;
 }
 .chip.ok {
-  background: #e6f6ef;
+  background: rgba(25,135,84,.16);
   color: #137a55;
 }
 .chip.exists {
-  background: #f1f3f5;
-  color: #495057;
+  background: var(--ca-surface);
+  color: var(--ca-text);
 }
 .chip.bad {
-  background: #fdecec;
+  background: rgba(220,53,69,.14);
   color: #b42323;
 }
 </style>

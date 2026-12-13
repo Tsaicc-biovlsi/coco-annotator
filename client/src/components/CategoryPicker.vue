@@ -256,16 +256,16 @@ export default {
   min-width: 26px;
 }
 .group-header {
-  background: #f1f3f5;
+  background: var(--ca-surface);
   font-weight: 600;
-  color: #495057;
+  color: var(--ca-text);
   position: sticky;
   top: 0;
   z-index: 1;
 }
 .parent-hint {
   font-size: 0.75rem;
-  color: #6c757d;
+  color: var(--ca-text-muted);
   margin-left: 4px;
 }
 </style>

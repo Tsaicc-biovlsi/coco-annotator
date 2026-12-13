@@ -1,74 +1,76 @@
 <template>
-  <div style="display: block; height: inherit;">
+  <div style="display: block; height: inherit;" :class="{ 'edit-readonly': readonlyLock }">
     
     <aside v-show="panels.show.left" class="left-panel shadow-lg">
       <div v-show="mode == 'segment'">
-        <hr />
-
-        <SelectTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="select"
-        />
-        <hr />
-
-        <BBoxTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="bbox"
-        />
-
-        <RotatedBBoxTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="rbbox"
-        />
-
-        <PolygonTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="polygon"
-        />
-
-        <MagicWandTool
-          v-model:selected="activeTool"
-          :width="image.raster.width"
-          :height="image.raster.height"
-          :image-data="image.data"
-          @setcursor="setCursor"
-          ref="magicwand"
-        />
-
-        <BrushTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="brush"
-        />
-        <EraserTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="eraser"
-        />
-
-        <KeypointTool
-          v-model:selected="activeTool"
-          @setcursor="setCursor"
-          ref="keypoint"
-        />
-        <SAMTool
-          v-model:selected="activeTool"
-          :scale="image.scale"
-          @setcursor="setCursor"
-          ref="sam"
-        />
+        <div class="tool-group" :title="$t('toolbar.select')">
+          <SelectTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="select"
+          />
+        </div>
+        <hr class="tool-divider" />
+        <div class="tool-group">
+          <BBoxTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="bbox"
+          />
+          <RotatedBBoxTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="rbbox"
+          />
+        </div>
+        <hr class="tool-divider" />
+        <div class="tool-group">
+          <PolygonTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="polygon"
+          />
+          <MagicWandTool
+            v-model:selected="activeTool"
+            :width="image.raster.width"
+            :height="image.raster.height"
+            :image-data="image.data"
+            @setcursor="setCursor"
+            ref="magicwand"
+          />
+          <BrushTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="brush"
+          />
+          <EraserTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="eraser"
+          />
+          <KeypointTool
+            v-model:selected="activeTool"
+            @setcursor="setCursor"
+            ref="keypoint"
+          />
+        </div>
+        <hr class="tool-divider" />
+        <div class="tool-group">
+          <SAMTool
+            v-model:selected="activeTool"
+            :scale="image.scale"
+            @setcursor="setCursor"
+            ref="sam"
+          />
+        </div>
       </div>
-      <hr />
+      <hr class="tool-divider" />
 
       <ModelButton @open="$refs.modelRun.open()" />
       <AnnotateButton :annotate-url="dataset.annotate_url" />
@@ -84,11 +86,11 @@
         <HideAllButton />
         <ClearAnnotationsButton />
       </div>
-      <hr>
+      <hr class="tool-divider" />
       <CenterButton />
       <UndoButton />
 
-      <hr />
+      <hr class="tool-divider" />
 
       <DownloadButton :image="image" />
       <SaveButton />
@@ -99,7 +101,7 @@
         ref="settings"
       />
 
-      <hr />
+      <hr class="tool-divider" />
       <DeleteButton :image="image" />
     </aside>
 
@@ -262,6 +264,23 @@
     </aside>
 
     <div class="middle-panel" :style="{ cursor: cursor }">
+      <div class="annotator-topbar">
+        <nav class="annotator-breadcrumb" :title="(dataset.name || '') + ' / ' + image.filename">
+          <span class="crumb-dataset">{{ dataset.name || "—" }}</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-file">{{ image.filename }}</span>
+        </nav>
+        <div class="annotator-nav">
+          <button type="button" class="btn btn-sm annotator-nav-btn" :disabled="image.previous == null"
+            :title="$t('annotator.previousImage') + ' (P)'" @click="previousImage">
+            <i class="fa fa-chevron-left" />
+          </button>
+          <button type="button" class="btn btn-sm annotator-nav-btn" :disabled="image.next == null"
+            :title="$t('annotator.nextImage') + ' (N)'" @click="nextImage">
+            <i class="fa fa-chevron-right" />
+          </button>
+        </div>
+      </div>
       <div id="frame" ref="frame" class="frame" @wheel="onwheel">
         <canvas class="canvas" id="editor" ref="image" resize />
       </div>
@@ -293,11 +312,34 @@
       </div>
     </div>
 
-    <div v-show="annotating.length > 0" class="fixed-bottom alert alert-warning alert-dismissible fade show">
+    <div class="annotator-statusbar">
+      <span class="status-tool"><i class="fa fa-wrench" /> {{ $tr('toolbar', activeTool) }}</span>
+      <span v-if="zoomPercent" class="status-zoom">{{ zoomPercent }}%</span>
+      <span class="status-save" :class="saveStatusClass">
+        <i :class="saveStatusIcon" /> {{ saveStatusText }}
+      </span>
+      <span class="status-keys">
+        <kbd>N</kbd> {{ $t('annotator.nextImage') }}
+        <kbd>R</kbd> {{ $tr('toolbar', 'BBox') }}
+        <kbd>A</kbd> SAM
+        <kbd>Ctrl+S</kbd> {{ $t('toolbar.save') }}
+      </span>
+    </div>
+
+    <div v-if="readonlyLock || editLock.free" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
+      <span>
+        <i class="fa fa-lock" />
+        <i18n-t v-if="editLock.holder" keypath="annotator.editLockedBy" tag="span"><template #user><b>{{ editLock.holder }}</b></template></i18n-t>
+        <span v-else>{{ $t('annotator.lockFree') }}</span>
+      </span>
+      <button type="button" class="btn btn-sm btn-warning ms-3" :disabled="!editLock.canForce && !!editLock.holder" @click="takeOverLock">
+        {{ editLock.holder ? $t('annotator.forceTakeOver') : $t('annotator.takeOver') }}
+      </button>
+    </div>
+    <div v-else-if="annotating.length > 0" class="fixed-bottom alert alert-warning alert-dismissible fade show">
       <span>
       <i18n-t keypath="annotator.beingAnnotated" tag="span"><template #users><b>{{ annotating.join(', ') }}</b></template></i18n-t>
       </span>
-      
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 
@@ -527,6 +569,7 @@ export default {
       },
       hammer: null,
       annotating: [],
+      editLock: { holder: null, you: true, canForce: false, free: false },
       pinching: {
         old_zoom: 1
       }
@@ -570,6 +613,7 @@ export default {
      * the same for a moment (so not in the middle of a drag).
      */
     autosaveTick() {
+      if (this.readonlyLock) return;
       const a = this.autosave;
       if (!this.doneLoading || a.saving || this.image.id == null) return;
       const signature = this.changeSignature();
@@ -611,7 +655,7 @@ export default {
         idle.last = Date.now();
         if (idle.paused && !document.hidden) {
           idle.paused = false;
-          this.$socket.emit("annotating", { image_id: this.image.id, active: true });
+          this.requestEditLock();
         }
       };
       idle.visibility = () => (document.hidden ? pause() : idle.activity());
@@ -662,6 +706,7 @@ export default {
      * not: leaving the image then would lose the edits).
      */
     save(callback, options = {}) {
+      if (this.readonlyLock) { if (callback != null) callback(); return Promise.resolve(true); }
       // someone who may only look at this dataset has nothing to save
       if (this.permissions.dataset && this.permissions.dataset.edit === false) {
         if (callback != null) callback();
@@ -1049,6 +1094,7 @@ export default {
       }
     },
     onChordDown(e) {
+      if (this.readonlyLock && e.button === 0) { e.stopPropagation(); e.preventDefault(); return; }
       if (this.chord.active) return;
       const both = (e.buttons & 3) === 3;
       if (!both) {
@@ -1793,6 +1839,33 @@ export default {
           .finally(done);
       }, { onError: done });
     },
+    applyEditLock(payload) {
+      if (!payload || payload.image_id !== this.image.id) return;
+      const wasReadonly = this.readonlyLock;
+      const wasMine = this.editLock.you && this.editLock.holder;
+      this.editLock.holder = payload.holder || null;
+      if (payload.you != null) this.editLock.you = !!payload.you;
+      else if (this.user) this.editLock.you = payload.holder === this.user.username;
+      if (payload.can_force != null) this.editLock.canForce = !!payload.can_force;
+      if (wasMine && this.readonlyLock) {
+        this.$toastr.warning(this.$t("annotator.lockTaken", { user: this.editLock.holder }));
+      } else if (wasReadonly && !this.editLock.holder) {
+        this.editLock.free = true;
+        this.$toastr.info(this.$t("annotator.lockFree"));
+      } else if ((wasReadonly || this.editLock.free) && this.editLock.you) {
+        this.editLock.free = false;
+        this.$toastr.success(this.$t("annotator.lockAcquired"));
+        this.autosave.saved = null; // re-baseline: live updates are ours to save now
+      }
+    },
+    requestEditLock(force = false) {
+      this.$socket.emit("annotating",
+        { image_id: this.image.id, active: true, force },
+        payload => this.applyEditLock(payload));
+    },
+    takeOverLock() {
+      this.requestEditLock(!!this.editLock.holder);
+    },
     removeFromAnnotatingList() {
       if (this.user == null) return;
 
@@ -1915,6 +1988,29 @@ export default {
     }
   },
   computed: {
+    readonlyLock() {
+      return !!this.editLock.holder && !this.editLock.you;
+    },
+    zoomPercent() {
+      return this.image.scale > 0 ? Math.round(100 / this.image.scale) : null;
+    },
+    saveStatusText() {
+      if (this.autosave.saving) return this.$t("annotator.saving");
+      if (this.autosave.saved === null) return this.$t("annotator.loading");
+      if (this.autosave.pending !== null) return this.$t("annotator.unsavedChanges");
+      return this.$t("annotator.saved");
+    },
+    saveStatusIcon() {
+      if (this.autosave.saving) return "fa fa-spinner fa-spin";
+      if (this.autosave.pending !== null) return "fa fa-pencil";
+      return "fa fa-check";
+    },
+    saveStatusClass() {
+      return {
+        saving: this.autosave.saving,
+        dirty: !this.autosave.saving && this.autosave.pending !== null
+      };
+    },
     /** the category shown alone (others faded): hovered in the list, else kept */
     focusCategory() {
       return this.hoverCategory != null ? this.hoverCategory : this.soloCategory;
@@ -1994,6 +2090,9 @@ export default {
     }
   },
   sockets: {
+    edit_lock(data) {
+      this.applyEditLock(data);
+    },
     annotating(data) {
       if (data.image_id !== this.image.id) return;
 
@@ -2048,7 +2147,7 @@ export default {
     this.initCanvas();
     this.getData();
 
-    this.$socket.emit("annotating", { image_id: this.image.id, active: true });
+    this.requestEditLock();
     this.startIdleWatch();
 
     this.autosave.timer = setInterval(this.autosaveTick, 1000);
@@ -2126,7 +2225,7 @@ export default {
 
 /* Handle */
 ::-webkit-scrollbar-thumb {
-  background: white;
+  background: var(--ca-border-strong);
   border-radius: 10px;
 }
 
@@ -2136,9 +2235,9 @@ export default {
 }
 
 .left-panel {
-  background-color: #4b5162;
-  width: 40px;
-  padding-top: 40px;
+  background-color: var(--ca-panel);
+  width: 48px;
+  padding-top: 44px;
   float: left;
   height: 100%;
   box-shadow: 5px 10px;
@@ -2149,7 +2248,7 @@ export default {
    tool panel or the rest of the page */
 .right-panel {
   padding-top: 40px;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
   width: 250px;
   height: inherit;
   float: right;
@@ -2218,7 +2317,7 @@ export default {
   display: block;
   width: inherit;
   height: inherit;
-  background-color: #7c818c;
+  background-color: #262b36;
   overflow: hidden;
   position: relative;
 }
@@ -2264,7 +2363,7 @@ export default {
 .tool-section {
   margin: 5px;
   border-radius: 5px;
-  background-color: #383c4a;
+  background-color: var(--ca-surface);
   padding: 0 5px 5px 5px;
   overflow: auto;
 }

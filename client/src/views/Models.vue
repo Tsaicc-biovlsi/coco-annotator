@@ -3,7 +3,7 @@
     <div style="padding-top: 55px" />
     <div class="bg-light models-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-cubes" /> {{ $t('models.title') }}</h3>
             <div class="text-muted small">{{ $t('models.subtitle') }}</div>
@@ -85,7 +85,7 @@
             </div>
           </div>
 
-          <div v-if="!data.models.length" class="text-center text-muted py-5">
+          <div v-if="!data.models.length" class="ca-empty">
             <i class="fa fa-cubes fa-3x d-block mb-2" />{{ $t('models.none') }}
           </div>
 
@@ -356,24 +356,24 @@ export default {
 }
 .note {
   white-space: pre-wrap;
-  background: #f8f9fa;
+  background: var(--ca-surface);
   border-left: 3px solid #2a78d6;
   padding: 4px 8px;
   border-radius: 3px;
   font-size: 0.875rem;
 }
 .edit-box {
-  background: #f8f9fa;
+  background: var(--ca-surface);
   border-radius: 6px;
   padding: 10px;
 }
 .catalog-row {
   padding: 4px 0;
-  border-top: 1px solid #f1f3f5;
+  border-top: 1px solid var(--ca-border);
 }
 .usage {
-  color: #495057;
-  border-top: 1px solid #e9ecef;
+  color: var(--ca-text);
+  border-top: 1px solid var(--ca-border);
   padding-top: 8px;
 }
 </style>

@@ -337,8 +337,8 @@ export default {
   max-width: calc(100vw - 32px);
   padding: 16px 18px;
   border-radius: 10px;
-  background: #fff;
-  color: #212529;
+  background: var(--ca-panel);
+  color: var(--ca-text);
   text-align: left;
 }
 .empty-ask kbd {
