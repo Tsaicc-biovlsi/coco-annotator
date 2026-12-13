@@ -18,6 +18,8 @@ import "font-awesome/css/font-awesome.min.css";
 import "toastr/build/toastr.min.css";
 import "floating-vue/dist/style.css";
 import "vue-loading-overlay/dist/css/index.css";
+// dark professional-tool theme: last, so it recolours Bootstrap + compat
+import "./assets/theme.css";
 
 // paper.js objects must never be wrapped in Vue reactive proxies: paper
 // compares items by identity internally and deep-observing them is slow.

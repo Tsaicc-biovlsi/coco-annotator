@@ -5,6 +5,7 @@ from flask_login import login_required, current_user
 from flask import request
 
 from ..util import query_util, coco_util, profile, thumbnails, activity
+from .. import edit_lock
 from geometry import polygon_to_rbbox
 
 from config import Config
@@ -50,6 +51,13 @@ class AnnotatorData(Resource):
         db_dataset = current_user.editable_datasets.filter(id=image_model.dataset_id).first()
         if db_dataset is None:
             return {'success': False, 'message': 'You can not edit this dataset'}, 403
+
+        # Soft edit lock: someone else is editing this image right now.
+        # Saving would overwrite their work with this page's stale state.
+        lock_holder = edit_lock.holder(image_id)
+        if lock_holder and lock_holder != current_user.username:
+            return {'success': False, 'locked_by': lock_holder,
+                    'message': f'{lock_holder} is editing this image'}, 409
 
         if isinstance(dataset, dict) and 'annotate_url' in dataset:
             db_dataset.update(annotate_url=dataset.get('annotate_url') or '')

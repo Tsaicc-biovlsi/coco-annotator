@@ -53,21 +53,21 @@ export default {
   padding-top: 3px;
 }
 .tool-option-pre {
-  background-color: #383c4a;
+  background-color: var(--ca-surface);
 }
 .tool-option-font {
-  border-color: #4b5162;
-  background-color: #383c4a;
+  border-color: var(--ca-border);
+  background-color: var(--ca-surface);
   color: white;
   font-size: 12px;
   height: 20px;
 }
 .tool-option-input {
   display: table-cell;
-  border-color: #4b5162;
+  border-color: var(--ca-border);
   color: white;
   padding: 0 0 0 3px;
-  background-color: #383c4a;
+  background-color: var(--ca-surface);
   font-size: 12px;
   height: 20px;
 }

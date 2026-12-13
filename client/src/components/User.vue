@@ -72,6 +72,6 @@ a:hover {
   text-decoration: none;
 }
 .route {
-  color: black;
+  color: var(--ca-text);
 }
 </style>

@@ -1,12 +1,12 @@
 <template>
   <div class="col-sm-6 col-md-4 col-xl-3 col-xxl-2">
     <div
-      class="card mb-4 shadow-sm"
-      :class="{'border': annotated, 'border-danger': annotated}"
+      class="card mb-4 shadow-sm image-card"
+      :class="['status-' + (image.status || 'unlabeled'), { 'border-danger': annotated }]"
       @mouseover="hover = true"
       @mouseleave="hover = false"
     >
-      <div @click="openAnnotator">
+      <div class="cover" @click="openAnnotator">
         <v-lazy-image
           :src="imageUrl"
           :src-placeholder="loaderUrl"
@@ -15,6 +15,12 @@
           style="width: 100%; display: block"
           :style="{'opacity': annotated ? 0.3 : 1}"
         />
+        <span class="cover-status" :class="statusClass(image.status || 'unlabeled')">
+          {{ $t('review.status.' + (image.status || 'unlabeled')) }}
+        </span>
+        <span v-if="hover && !annotated" class="cover-action">
+          <i class="fa fa-pencil" /> {{ $t('imageCard.annotate') }}
+        </span>
       </div>
 
       <b v-if="annotated" class="overlay-text text-center">
@@ -209,9 +215,63 @@ export default {
   width: 100%;
 }
 
+.image-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ca-border);
+  border-top: 3px solid var(--ca-border-strong);
+  border-radius: var(--ca-radius);
+  background-color: var(--ca-panel);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.image-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.image-card.status-approved { border-top-color: #2fbf71; }
+.image-card.status-labeled { border-top-color: #f5b83d; }
+.image-card.status-rejected { border-top-color: #e5534b; }
+.image-card.status-unlabeled { border-top-color: var(--ca-border-strong); }
+.image-card:hover { border-left-color: var(--ca-primary); border-right-color: var(--ca-primary); border-bottom-color: var(--ca-primary); }
+.cover {
+  position: relative;
+  cursor: pointer;
+}
+.cover .card-img-top {
+  height: 150px;
+  object-fit: cover;
+}
+.cover-status {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.cover-action {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background-color: var(--ca-primary);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
 .card-body {
-  margin: 5px 5px 0 5px;
-  padding: 10px 20px;
+  margin: 0;
+  padding: 10px 14px 12px;
+}
+.card-title {
+  font-size: 0.92rem;
 }
 
 p {
@@ -223,18 +283,27 @@ p {
   height: 21px;
   font-size: 13px;
   padding: 2px;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
 }
 .icon-more {
   position: absolute;
   right: 5px;
   padding: 3px 10px;
   float: right;
-  color: black;
+  color: var(--ca-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.image-card:hover .icon-more {
+  opacity: 1;
+}
+.icon-more:hover {
+  color: var(--ca-text);
 }
 .ai-badge {
-  background: #ede7fb;
-  color: #6a3fc4;
+  background: rgba(111,66,193,.28);
+  color: #c4a6ff;
 }
 .category-badge {
   float: left;

@@ -4,17 +4,17 @@
     <div class="bg-light admin-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
         <!-- header -->
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-shield" /> {{ $t('adminPanel.title') }}</h3>
             <div class="text-muted small">{{ $t('adminPanel.subtitle') }}</div>
           </div>
           <div class="btn-group seg" role="tablist">
-            <button type="button" class="btn btn-sm" :class="tab === 'users' ? 'btn-dark' : 'btn-outline-dark'" @click="tab = 'users'">
+            <button type="button" class="btn btn-sm" :class="tab === 'users' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'users'">
               <i class="fa fa-users" /> {{ $t('adminPanel.users') }}
               <span class="badge rounded-pill ms-1" :class="tab === 'users' ? 'bg-light text-dark' : 'bg-secondary'">{{ total }}</span>
             </button>
-            <button type="button" class="btn btn-sm" :class="tab === 'roles' ? 'btn-dark' : 'btn-outline-dark'" @click="tab = 'roles'">
+            <button type="button" class="btn btn-sm" :class="tab === 'roles' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'roles'">
               <i class="fa fa-id-badge" /> {{ $t('roles.title') }}
               <span class="badge rounded-pill ms-1" :class="tab === 'roles' ? 'bg-light text-dark' : 'bg-secondary'">{{ roles.length }}</span>
             </button>
@@ -30,7 +30,7 @@
                 <input v-model="search" class="form-control" :placeholder="$t('adminPanel.searchUsers')" />
               </div>
               <div class="ms-auto d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#createUser">
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createUser">
                   <i class="fa fa-user-plus" /> {{ $t('adminPanel.createUser') }}
                 </button>
                 <button type="button" class="btn btn-sm btn-primary" @click="$refs.bulk.open()">
@@ -65,7 +65,7 @@
           </div>
 
           <div class="card shadow-sm user-list">
-            <div v-if="!shownUsers.length" class="text-center text-muted py-5">
+            <div v-if="!shownUsers.length" class="ca-empty">
               <i class="fa fa-user-o fa-2x d-block mb-2" />{{ $t('adminPanel.noUsers') }}
             </div>
             <div v-for="user in shownUsers" :key="user.username" class="user-row d-flex align-items-center gap-3">
@@ -610,12 +610,12 @@ export default {
 /* role filter chips */
 .role-chip {
   --role: #343a40;
-  border: 1px solid #dee2e6;
-  background: #fff;
+  border: 1px solid var(--ca-border);
+  background: var(--ca-panel);
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 0.82rem;
-  color: #495057;
+  color: var(--ca-text);
 }
 .role-chip .dot {
   display: inline-block;
@@ -635,7 +635,7 @@ export default {
   color: #fff;
 }
 .role-chip.active .dot {
-  background: #fff;
+  background: var(--ca-panel);
 }
 .role-chip.active .count {
   color: rgba(255, 255, 255, 0.8);
@@ -644,13 +644,13 @@ export default {
 /* user rows */
 .user-row {
   padding: 10px 16px;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--ca-border);
 }
 .user-row:last-child {
   border-bottom: none;
 }
 .user-row:hover {
-  background: #f8f9fb;
+  background: var(--ca-surface);
 }
 .avatar {
   width: 38px;
@@ -729,22 +729,22 @@ export default {
   margin-left: -4px;
 }
 .role-name:hover {
-  border-color: #dee2e6;
+  border-color: var(--ca-border);
 }
 .role-name:focus {
-  background: #fff;
+  background: var(--ca-panel);
 }
 .users-count {
   font-size: 0.8rem;
-  color: #495057;
-  background: #f1f3f5;
+  color: var(--ca-text);
+  background: var(--ca-surface);
   border-radius: 999px;
   padding: 2px 10px;
   text-decoration: none;
   white-space: nowrap;
 }
 .users-count:hover {
-  background: #e9ecef;
+  background: var(--ca-surface);
 }
 .group-label {
   font-size: 0.72rem;
@@ -774,7 +774,7 @@ export default {
   color: var(--role);
 }
 .perm.on {
-  background: #f8f9fb;
+  background: var(--ca-surface);
 }
 .perm .form-switch .form-check-input {
   width: 2.2em;
@@ -786,7 +786,7 @@ export default {
   border-color: var(--role);
 }
 .new-role-card {
-  border: 2px dashed #ced4da;
+  border: 2px dashed var(--ca-border);
   background: transparent;
   min-height: 220px;
 }

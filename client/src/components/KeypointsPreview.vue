@@ -522,9 +522,9 @@ export default {
 
 <style scoped>
 .kp-preview {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--ca-panel);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -544,12 +544,12 @@ export default {
 }
 .pv-tool:hover,
 .pv-tool.on {
-  color: #495057;
+  color: var(--ca-text);
 }
 .pv-stage {
   margin-top: 4px;
   border-radius: 8px;
-  background-color: #f8f9fb;
+  background-color: var(--ca-surface);
   background-image: radial-gradient(#dee2e6 1px, transparent 1px);
   background-size: 16px 16px;
 }
@@ -629,7 +629,7 @@ export default {
 .pv-help {
   margin-top: 6px;
   font-size: 0.75rem;
-  color: #868e96;
+  color: var(--ca-text-muted);
   min-height: 1.2em;
 }
 .pv-help .fa {

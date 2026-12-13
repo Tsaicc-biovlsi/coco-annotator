@@ -73,6 +73,9 @@ class ImageModel(DynamicDocument):
     annotated = BooleanField(default=False)
     # Poeple currently annotation the image
     annotating = ListField(default=[])
+    # Soft edit lock: username currently allowed to edit ('' = free)
+    edit_lock_user = StringField(default='')
+    edit_lock_at = DateTimeField()
     num_annotations = IntField(default=0)
     
     thumbnail_url = StringField()

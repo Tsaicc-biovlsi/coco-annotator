@@ -193,7 +193,7 @@ export default {
 <style scoped>
 .terminal-page {
   height: calc(var(--vh) - 55px);
-  background: #f1f3f5;
+  background: var(--ca-surface);
   text-align: left;
 }
 .login-wrap {

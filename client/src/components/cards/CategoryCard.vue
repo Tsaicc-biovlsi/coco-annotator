@@ -296,7 +296,7 @@ export default {
   margin: 3px 0;
   padding: 0;
   float: right;
-  color: black;
+  color: var(--ca-text);
 }
 
 .card-body {

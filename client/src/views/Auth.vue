@@ -227,7 +227,7 @@ export default {
 
       let loader = this.$loading.show({
         container: this.$refs.registerForm,
-        color: "#383c4a"
+        color: "var(--ca-surface)"
       });
 
       let data = {
@@ -254,7 +254,7 @@ export default {
 
       let loader = this.$loading.show({
         container: this.$refs.registerForm,
-        color: "#383c4a"
+        color: "var(--ca-surface)"
       });
 
       let data = {
@@ -362,7 +362,7 @@ export default {
 <style scoped>
 .panel {
   padding: 30px;
-  background-color: white;
+  background-color: var(--ca-panel);
 }
 
 .text-mute {

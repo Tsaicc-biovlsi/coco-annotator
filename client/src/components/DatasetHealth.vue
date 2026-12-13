@@ -456,8 +456,8 @@ export default {
   --text-secondary: #52514e;
 }
 .stat-tile {
-  background: #fff;
-  border: 1px solid #e9ecef;
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   padding: 10px 12px;
   height: 100%;
@@ -470,7 +470,7 @@ export default {
   font-size: 1.5rem;
   font-weight: 600;
   line-height: 1.2;
-  color: #0b0b0b;
+  color: var(--ca-text);
 }
 .stat-value.small-value {
   font-size: 1rem;
@@ -485,7 +485,7 @@ export default {
 }
 .issue {
   padding: 4px 0;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--ca-border);
 }
 .issue.warning .fa {
   color: #b35c00;
@@ -560,7 +560,7 @@ export default {
   align-items: flex-end;
   gap: 2px;
   height: 160px;
-  border-bottom: 1px solid #ced4da;
+  border-bottom: 1px solid var(--ca-border);
   padding-bottom: 0;
 }
 .histogram.short {
@@ -612,7 +612,7 @@ export default {
   gap: 1px;
   width: 100%;
   margin: 0 auto;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .cell {
   display: block;

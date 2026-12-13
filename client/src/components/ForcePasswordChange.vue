@@ -122,7 +122,7 @@ export default {
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background: #e8f0fb;
+  background: rgba(91,108,255,.14);
   color: #2a78d6;
   display: flex;
   align-items: center;

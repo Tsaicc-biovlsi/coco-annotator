@@ -95,6 +95,6 @@ export default {
 }
 
 .card {
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
 }
 </style>

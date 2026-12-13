@@ -469,8 +469,8 @@ export default {
   z-index: 1060;
   margin-top: 2px;
   padding: 4px 6px 0;
-  background: #fff;
-  border: 1px solid #dee2e6;
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-border);
   border-radius: 4px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }

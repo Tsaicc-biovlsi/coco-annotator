@@ -16,17 +16,17 @@
 }
 
 .tags-input input[type="text"] {
-  color: #495057;
+  color: var(--ca-text);
 }
 
 .tags-input-wrapper-default {
   padding: 0.5rem 0.25rem;
 
-  background: #fff;
+  background: var(--ca-surface);
 
   border: 1px solid transparent;
   border-radius: 0.25rem;
-  border-color: #dbdbdb;
+  border-color: var(--ca-border);
 }
 
 /* The tag badges & the remove icon */
@@ -83,8 +83,8 @@
 }
 
 .tags-input-badge-selected-default {
-  color: #212529;
-  background-color: #f0f1f2;
+  color: var(--ca-text);
+  background-color: var(--ca-surface);
 }
 
 /* Typeahead - badges */
@@ -110,10 +110,10 @@
 /* Typeahead elements style/theme */
 .tags-input-typeahead-item-default {
   color: #fff;
-  background-color: #343a40;
+  background-color: var(--ca-surface-hover);
 }
 
 .tags-input-typeahead-item-highlighted-default {
   color: #fff;
-  background-color: #007bff;
+  background-color: var(--ca-primary);
 }

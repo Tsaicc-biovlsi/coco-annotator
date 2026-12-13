@@ -201,17 +201,17 @@ export default {
   border-bottom: 0;
 }
 .task.highlight {
-  background: #fff7d6;
+  background: rgba(255,193,7,.14);
 }
 .task-row {
   padding: 12px 16px;
   cursor: pointer;
 }
 .task-row:hover {
-  background: #f8f9fb;
+  background: var(--ca-surface);
 }
 .task.open .task-row {
-  background: #f4f7fb;
+  background: var(--ca-surface);
 }
 .min-w-0 {
   min-width: 0;
@@ -227,19 +227,19 @@ export default {
   font-size: 0.9rem;
 }
 .running .state-icon {
-  background: #e8f0fb;
+  background: rgba(91,108,255,.14);
   color: #2a78d6;
 }
 .done .state-icon {
-  background: #e6f6ef;
+  background: rgba(25,135,84,.16);
   color: #1a9e6e;
 }
 .warning .state-icon {
-  background: #fff4dc;
+  background: rgba(255,193,7,.16);
   color: #c47f00;
 }
 .failed .state-icon {
-  background: #fdecec;
+  background: rgba(220,53,69,.14);
   color: #d63a3a;
 }
 .name {
@@ -252,8 +252,8 @@ export default {
   margin-top: 2px;
 }
 .type-badge {
-  background: #eef1f5;
-  color: #495057;
+  background: var(--ca-surface);
+  color: var(--ca-text);
   border-radius: 4px;
   padding: 0 6px;
 }
@@ -269,7 +269,7 @@ export default {
 }
 .logs-panel {
   padding: 4px 16px 14px 66px;
-  background: #f4f7fb;
+  background: var(--ca-surface);
 }
 .logs {
   background: #1f2430;

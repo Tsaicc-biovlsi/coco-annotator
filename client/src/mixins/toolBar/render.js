@@ -12,5 +12,9 @@ export function renderToolIcon(vm, tooltip) {
     },
     onClick: vm.click
   });
-  return h("div", [withDirectives(icon, [[directive, tooltip, undefined, { right: true }]]), h("br")]);
+  const active = vm.isActive === true;
+  return h("div", {
+    class: ["tool-icon-btn", { active, disabled: vm.isDisabled === true }],
+    title: tooltip
+  }, [withDirectives(icon, [[directive, tooltip, undefined, { right: true }]]) ]);
 }

@@ -3,8 +3,7 @@
     <div style="padding-top: 55px" />
     <div class="models-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
-        <!-- header -->
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1 fw-semibold"><i class="fa fa-cubes text-primary" /> {{ $t('models.title') }}</h3>
             <div class="text-muted small">{{ $t('models.subtitle') }}</div>
@@ -694,8 +693,8 @@ export default {
 .note {
   white-space: pre-wrap;
   font-size: 13px;
-  color: #495057;
-  background: #f8f9fb;
+  color: var(--ca-text);
+  background: var(--ca-surface);
   border-left: 3px solid #2a78d6;
   border-radius: 4px;
   padding: 5px 8px;
@@ -720,7 +719,7 @@ export default {
   background: #fff;
 }
 .edit-box {
-  background: #f8f9fb;
+  background: var(--ca-surface);
   border-radius: 8px;
   padding: 10px;
 }
@@ -728,7 +727,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid #f1f3f5;
+  border-top: 1px solid var(--ca-border);
   margin-top: 12px !important;
   padding-top: 8px;
 }

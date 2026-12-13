@@ -18,8 +18,8 @@ export default {
 
 <style scoped>
 .tool-option-font {
-  border-color: #4b5162;
-  background-color: #383c4a;
+  border-color: var(--ca-border);
+  background-color: var(--ca-surface);
   color: white;
   font-size: 12px;
   min-height: 20px;

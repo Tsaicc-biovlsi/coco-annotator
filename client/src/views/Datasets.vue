@@ -7,56 +7,51 @@
       style="overflow: auto; height: calc(var(--vh) - 55px)"
     >
       <div class="page-container">
-        <h2 class="text-center">
-          {{ $t('datasets.datasets') }}
-          <i
-            class="fa fa-question-circle help-icon"
-            data-bs-toggle="modal"
-            data-bs-target="#helpDataset"
-            aria-hidden="true"
-          />
-        </h2>
-
-        <p class="text-center">
-          <i18n-t keypath="datasets.loaded" tag="span"><template #n><strong>{{ datasets.length }}</strong></template></i18n-t>
-        </p>
-
-        <div class="row justify-content-md-center">
-          <div
-            class="col-md-auto btn-group"
-            role="group"
-            style="padding-bottom: 20px"
-          >
+        <div class="page-head">
+          <div class="page-head-title">
+            <h2>
+              {{ $t('datasets.datasets') }}
+              <i
+                class="fa fa-question-circle help-icon"
+                data-bs-toggle="modal"
+                data-bs-target="#helpDataset"
+                aria-hidden="true"
+              />
+            </h2>
+            <p class="page-head-sub">
+              <i18n-t keypath="datasets.loaded" tag="span"><template #n><strong>{{ datasets.length }}</strong></template></i18n-t>
+            </p>
+          </div>
+          <div class="page-head-actions" role="group">
             <button
               type="button"
-              class="btn btn-success"
+              class="btn btn-primary"
               @click="openCreate"
             >
-              {{ $t('datasets.create') }}
+              <i class="fa fa-plus" /> {{ $t('datasets.create') }}
             </button>
-            <button type="button" class="btn btn-primary" @click="$refs.importModal.open()">
-              {{ $t('datasets.import') }}
+            <button type="button" class="btn btn-outline-secondary" @click="$refs.importModal.open()">
+              <i class="fa fa-upload" /> {{ $t('datasets.import') }}
             </button>
-            <button type="button" class="btn btn-info text-white export-btn" @click="onExportClick">
+            <button type="button" class="btn btn-outline-secondary export-btn" @click="onExportClick">
               <template v-if="exportTask.id != null && !exportTask.done">
                 <i class="fa fa-spinner fa-spin" /> {{ $t('exportPick.running', { p: Math.round(exportTask.progress) }) }}
               </template>
               <template v-else-if="exportTask.done">
                 <i class="fa fa-check" /> {{ $t('exportPick.doneGo') }}
               </template>
-              <template v-else>{{ $t('datasets.export') }}</template>
+              <template v-else><i class="fa fa-download" /> {{ $t('datasets.export') }}</template>
             </button>
             <button
-              type=" button"
-              class="btn btn-secondary"
+              type="button"
+              class="btn btn-outline-secondary"
+              :title="$t('datasets.refresh')"
               @click="updatePage(page)"
             >
-              {{ $t('datasets.refresh') }}
+              <i class="fa fa-refresh" />
             </button>
           </div>
         </div>
-
-        <hr />
         <p v-if="loaded && total < 1 && !search" class="text-center">
           {{ $t('datasets.youNeedToCreateA') }}
         </p>
@@ -92,11 +87,14 @@
           </div>
 
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <input
-              v-model="search"
-              class="form-control form-control-sm search-box"
-              :placeholder="$t('datasets.searchName')"
-            />
+            <div class="search-wrap">
+              <i class="fa fa-search search-icon" aria-hidden="true" />
+              <input
+                v-model="search"
+                class="form-control form-control-sm search-box"
+                :placeholder="$t('datasets.searchName')"
+              />
+            </div>
             <span v-if="shownTotal" class="small text-muted ms-auto">
               {{ $t('parents.showing', { from: (page - 1) * limit + 1, to: Math.min(page * limit, shownTotal), n: shownTotal }) }}
             </span>
@@ -582,8 +580,56 @@ export default {
 </script>
 
 <style scoped>
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--ca-border);
+}
+.page-head-title h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.page-head-sub {
+  margin: 4px 0 0;
+  color: var(--ca-text-muted);
+  font-size: 0.9rem;
+}
+.page-head-sub strong {
+  color: var(--ca-text);
+}
+.page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.page-head-actions .btn {
+  border-radius: var(--ca-radius-sm);
+  font-weight: 600;
+}
+.search-wrap {
+  position: relative;
+}
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ca-text-muted);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
 .search-box {
   max-width: 320px;
+  padding-left: 30px;
+  border-radius: 999px;
+  background-color: var(--ca-panel);
 }
 .sub-chip {
   padding: 0 8px;
@@ -597,8 +643,13 @@ export default {
   padding: 6px 12px;
 }
 .help-icon {
-  color: darkblue;
-  font-size: 20px;
+  color: var(--ca-text-muted);
+  font-size: 16px;
   display: inline;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.help-icon:hover {
+  color: var(--ca-primary);
 }
 </style>

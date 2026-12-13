@@ -190,10 +190,10 @@ export default {
   max-width: 280px;
 }
 .group {
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   margin-bottom: 6px;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .group-head {
   display: flex;
@@ -206,7 +206,7 @@ export default {
   text-align: left;
 }
 .rows {
-  border-top: 1px solid #f1f3f5;
+  border-top: 1px solid var(--ca-border);
   padding: 4px 10px 6px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -221,7 +221,7 @@ export default {
   min-width: 0;
 }
 .arg.changed {
-  background: #e7f1ff;
+  background: rgba(91,108,255,.14);
 }
 .name {
   flex: 1 1 auto;
@@ -232,7 +232,7 @@ export default {
   line-height: 1.2;
 }
 .name code {
-  color: #212529;
+  color: var(--ca-text);
   font-size: 0.8rem;
 }
 .arg.changed .name code {
@@ -241,7 +241,7 @@ export default {
 }
 .hint {
   font-size: 0.72rem;
-  color: #868e96;
+  color: var(--ca-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -259,7 +259,7 @@ export default {
 }
 .reset {
   padding: 0 0 0 4px;
-  color: #6c757d;
+  color: var(--ca-text-muted);
 }
 @media (max-width: 575.98px) {
   .rows {

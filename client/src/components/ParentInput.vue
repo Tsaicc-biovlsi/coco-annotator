@@ -138,10 +138,10 @@ export default {
 .parent-options {
   max-height: 190px;
   overflow-y: auto;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 3px;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .opt {
   display: flex;
@@ -154,13 +154,13 @@ export default {
   border-radius: 4px;
   font-size: 0.85rem;
   text-align: left;
-  color: #343a40;
+  color: var(--ca-text);
 }
 .opt:hover {
-  background: #f1f3f5;
+  background: var(--ca-surface);
 }
 .opt.picked {
-  background: #e8f0fb;
+  background: rgba(91,108,255,.14);
   color: #1d5fae;
   font-weight: 600;
 }

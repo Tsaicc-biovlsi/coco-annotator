@@ -5,7 +5,7 @@
   >
     <li
       v-show="showSideMenu"
-      class="list-group-item btn btn-link btn-sm text-start"
+      class="list-group-item btn btn-link btn-sm text-start annotation-item"
       :style="{ 'background-color': backgroundColor, color: 'white' }"
     >
       <div @click="isVisible = !isVisible">
@@ -964,7 +964,7 @@ export default {
       }
       if (this.isCurrent && activeIndex == index + 1) return "rgb(30, 86, 36)";
 
-      return "#383c4a";
+      return "var(--ca-surface)";
     }
   },
   watch: {
@@ -1193,7 +1193,7 @@ export default {
   height: 22px;
   font-size: 13px;
   padding: 2px;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
 }
 
 .annotation-text {
@@ -1210,7 +1210,7 @@ export default {
 }
 
 .keypoint-item {
-  background-color: #383c4a;
+  background-color: var(--ca-surface);
   cursor: pointer;
 }
 
@@ -1225,4 +1225,7 @@ export default {
   padding-right: 10px;
   padding-left: 6px;
 }
+
+.annotation-item { border-radius: 6px; transition: background-color .12s ease; }
+.annotation-item:hover { background-color: var(--ca-surface-hover) !important; }
 </style>

@@ -1,15 +1,14 @@
 <template>
   <div class="col-sm-6 col-md-4 col-xl-3 col-xxl-2">
     <!-- Dataset Card -->
-    <div class="card mb-4 box-shadow">
+    <div class="card mb-4 box-shadow dataset-card">
       <!-- Display Image (with the planned task in the corner) -->
       <div class="cover">
         <img
           @click="onImageClick"
           :src="imageUrl"
-          class="card-img-top"
+          class="card-img-top cover-img"
           @error="imageError = true"
-          style="width: 100%; display: block;"
         />
         <span v-if="dataset.task" class="task-tag" :title="$t('datasetTask.label')">
           <i class="fa fa-fw" :class="TASK_ICONS[dataset.task]" :style="dataset.task === 'obb' ? { transform: 'rotate(-30deg)' } : null" />
@@ -38,6 +37,12 @@
         <br />
 
         <div>
+          <div v-if="dataset.numberImages > 0" class="progress-head">
+            <span class="progress-pct">{{ Math.round(percent) }}%</span>
+            <span class="progress-count">
+              {{ $t('datasetCard.annotated', { done: dataset.numberAnnotated, total: dataset.numberImages }) }}
+            </span>
+          </div>
           <div v-if="dataset.numberImages > 0 && statusParts" class="status-summary">
             <!-- the same statuses and colours as the dataset's progress -->
             <div class="status-legend">
@@ -70,14 +75,19 @@
           </div>
 
           <p v-else>{{ $t('datasetCard.noImagesInDataset') }}</p>
-          <span
-            v-for="(category, index) in listCategories"
-            :key="index"
-            class="badge rounded-pill text-white category-badge"
-            :style="{ 'background-color': category.color || 'var(--bs-primary)' }"
-          >
-            {{ category.name }}
-          </span>
+          <div v-if="listCategories.length" class="category-row">
+            <span
+              v-for="(category, index) in listCategories.slice(0, 6)"
+              :key="index"
+              class="badge rounded-pill text-white category-badge"
+              :style="{ 'background-color': category.color || 'var(--bs-primary)' }"
+            >
+              {{ category.name }}
+            </span>
+            <span v-if="listCategories.length > 6" class="badge rounded-pill category-more">
+              +{{ listCategories.length - 6 }}
+            </span>
+          </div>
         </div>
 
         <div
@@ -410,8 +420,56 @@ export default {
 </script>
 
 <style scoped>
+.dataset-card {
+  overflow: hidden;
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius);
+  background-color: var(--ca-panel);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dataset-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--ca-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
 .cover {
   position: relative;
+  cursor: pointer;
+}
+.cover-img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+}
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+.progress-pct {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ca-text);
+  font-variant-numeric: tabular-nums;
+}
+.progress-count {
+  color: var(--ca-text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.category-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+.category-more {
+  background-color: var(--ca-surface);
+  color: var(--ca-text-muted);
+  border: 1px solid var(--ca-border);
 }
 .task-tag {
   position: absolute;
@@ -430,7 +488,10 @@ export default {
 }
 
 .card-body {
-  padding: 10px 10px 0 10px;
+  padding: 12px 14px 4px;
+}
+.card-title {
+  font-size: 1rem;
 }
 
 p {
@@ -439,22 +500,27 @@ p {
 }
 
 .category-badge {
-  float: left;
-  margin: 0 2px 5px 0;
+  margin: 0;
+  font-weight: 600;
 }
 
 .list-group-item {
   height: 21px;
   font-size: 13px;
   padding: 2px;
-  background-color: #4b5162;
+  background-color: var(--ca-panel);
 }
 .icon-more {
   width: 10%;
   margin: 3px 0;
   padding: 0;
   float: right;
-  color: black;
+  color: var(--ca-text-muted);
+  cursor: pointer;
+  text-align: center;
+}
+.icon-more:hover {
+  color: var(--ca-text);
 }
 
 .progress {
@@ -484,8 +550,11 @@ p {
   vertical-align: 0;
 }
 .status-bar {
-  height: 6px;
+  height: 8px;
   margin: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: var(--ca-surface);
 }
 /* the parts of the stacked bar (not the outer margin rule above) */
 .status-bar .progress {
@@ -493,8 +562,10 @@ p {
   height: 100%;
 }
 .card-footer {
-  padding: 2px;
+  padding: 6px 14px;
   font-size: 11px;
+  border-top: 1px solid var(--ca-border);
+  background-color: transparent;
 }
 
 .delete {

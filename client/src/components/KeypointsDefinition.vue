@@ -458,8 +458,8 @@ export default {
 .kp-count {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #495057;
-  background: #e9ecef;
+  color: var(--ca-text);
+  background: var(--ca-surface);
   border-radius: 10px;
   padding: 1px 8px;
 }
@@ -496,9 +496,9 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 14px;
-  border: 1px dashed #ced4da;
+  border: 1px dashed var(--ca-border);
   border-radius: 10px;
-  color: #868e96;
+  color: var(--ca-text-muted);
   font-size: 0.85rem;
 }
 .kp-empty .fa {
@@ -511,15 +511,15 @@ export default {
   gap: 6px;
   min-width: 0;
   padding: 5px 4px 5px 8px;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-left: 4px solid var(--kp);
   border-radius: 8px;
-  background: #fff;
+  background: var(--ca-panel);
   transition: box-shadow 0.15s, border-color 0.15s, background 0.15s;
 }
 .kp-row:hover,
 .kp-row.hl {
-  background: #f8fbff;
+  background: rgba(91,108,255,.10);
   border-color: #cfe2ff;
   border-left-color: var(--kp);
   box-shadow: 0 1px 4px rgba(13, 110, 253, 0.12);

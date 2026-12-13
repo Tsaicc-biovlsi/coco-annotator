@@ -167,10 +167,10 @@ export default {
 .item {
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--ca-border);
 }
 .item:hover {
-  background: #f6f8fb;
+  background: var(--ca-surface);
 }
 .msg {
   font-size: 0.85rem;

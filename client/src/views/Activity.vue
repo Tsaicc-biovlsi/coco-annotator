@@ -4,7 +4,7 @@
     <div class="bg-light activity-page" style="overflow: auto; height: calc(var(--vh) - 55px)">
       <div class="page-container py-4">
         <!-- header -->
-        <div class="d-flex align-items-start flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-start flex-wrap gap-2 mb-3 ca-page-head">
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-history" /> {{ $t('activity.title') }}</h3>
             <div class="text-muted small">
@@ -84,7 +84,7 @@
         </div>
 
         <div v-if="!data" class="text-muted"><i class="fa fa-spinner fa-spin" /></div>
-        <div v-else-if="!data.entries.length" class="text-center text-muted py-5">
+        <div v-else-if="!data.entries.length" class="ca-empty">
           <i class="fa fa-3x mb-2 d-block" :class="group === 'trash' ? 'fa-trash-o' : 'fa-history'" />
           {{ hasFilters ? $t('trash.noMatch') : (group === 'trash' ? $t('trash.isEmpty') : $t('activity.isEmpty')) }}
         </div>
@@ -730,7 +730,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f1f3f5;
+  background: var(--ca-surface);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -757,11 +757,11 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--ca-border);
   border-radius: 999px;
   padding: 0 8px;
   font-size: 0.75rem;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .dot {
   display: inline-block;
@@ -772,16 +772,16 @@ export default {
 }
 .mini {
   width: 104px;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 4px;
-  background: #fff;
+  background: var(--ca-panel);
 }
 .mini img {
   width: 96px;
   height: 64px;
   object-fit: contain;
-  background: #f1f3f5;
+  background: var(--ca-surface);
   border-radius: 4px;
 }
 .actions .btn {
@@ -791,11 +791,11 @@ export default {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #f8f9fa;
+  background: var(--ca-surface);
   padding: 4px 0;
 }
 .day-label {
-  border-bottom: 1px solid #dee2e6;
+  border-bottom: 1px solid var(--ca-border);
   padding-bottom: 2px;
 }
 </style>

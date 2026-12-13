@@ -21,8 +21,8 @@ export default {
       // Named iconColors (not color): Vue 3 merges mixin data shallowly, and
       // several tools have their own `color` settings object.
       iconColors: {
-        enabled: "white",
-        active: "#2ecc71",
+        enabled: "#9aa3b8",
+        active: "#ffffff",
         disabled: "gray",
         toggle: "red"
       }
@@ -66,10 +66,13 @@ export default {
       return tr("toolbar", this.name);
     },
     tooltip() {
+      const keys = { Select: "S", BBox: "R", "Rotated BBox": "O", Polygon: "V",
+        "Magic Wand": "W", Brush: "B", Eraser: "E", Keypoints: "K", SAM: "A" };
+      const key = keys[this.name] ? ` (${keys[this.name]})` : "";
       if (this.isDisabled) {
-        return this.$t("toolbar.needsAnnotation", { tool: this.label });
+        return this.$t("toolbar.needsAnnotation", { tool: this.label }) + key;
       }
-      return this.$t("toolbar.tool", { tool: this.label });
+      return this.$t("toolbar.tool", { tool: this.label }) + key;
     }
   },
   watch: {
