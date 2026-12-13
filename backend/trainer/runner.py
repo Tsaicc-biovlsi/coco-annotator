@@ -65,8 +65,12 @@ def _unpack(export, dest, task):
             if not target.startswith(os.path.realpath(dest) + os.sep):
                 raise ValueError(f"unsafe path in the export: {member}")
         zf.extractall(dest)
+    return _locate(dest, task, getattr(export, "folder", None))
+
+
+def _locate(dest, task, folder=None):
+    """What Ultralytics' ``data=`` takes, in an unpacked export."""
     if task == "classify":
-        folder = getattr(export, "folder", None)
         candidates = [os.path.join(dest, folder)] if folder else []
         candidates += [os.path.join(dest, d) for d in sorted(os.listdir(dest)) if os.path.isdir(os.path.join(dest, d))]
         for c in candidates:

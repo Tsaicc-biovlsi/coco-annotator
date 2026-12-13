@@ -280,7 +280,7 @@ sudo docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --buil
     echo "WORKER_IMAGE=coco-annotator-webserver" >> .env
     ```
 
-    匯出檔也會留在那台（`./worker/.cache/exports/`，`WORKER_CACHE_GB` 預設 30 GB，滿了先刪最久沒用的），同一份匯出再訓練就不必重新下載；用到的模型檔（官方權重、上傳的模型）也留著（`./worker/.cache/files/`）。
+    匯出檔會**解壓好**留在那台（`./worker/.cache/exports/`，`WORKER_CACHE_GB` 預設 30 GB，滿了先刪最久沒用的，還在用的不刪），同一份匯出再訓練就不必重新下載、解壓，Ultralytics 掃過的標籤快取也沿用，輸出會顯示「is already here (unpacked)」；用到的模型檔（官方權重、上傳的模型）也留著（`./worker/.cache/files/`）。下載中斷（網路斷線、網站重啟）會等 10 秒從斷掉的地方接著下載，最多 8 次（`WORKER_DOWNLOAD_RETRIES`）；那台重開後再接到同一份匯出，也會從已下載的部分接續。
 
     它只跑一個 `annotator_trainer_worker` 容器，主動連到網站（網站不需要那台的帳號密碼，也不用替它開任何 port），連上後在訓練頁顯示為「gpu2 · 顯示卡名稱 · 閒置」。
 3. **指定在哪台訓練：** 新訓練的「在哪台訓練」選某一台就只由那台訓練；選「任何空著的」（預設）就由先空出來的那台接。訓練紀錄會標示在哪台跑（`· gpu2`），排隊中指定了的顯示 `→ gpu2`。

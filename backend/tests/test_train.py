@@ -460,7 +460,7 @@ class _TestSite:
         assert r.status_code < 400, (path, r.status_code, r.data)
         return r.get_json() if r.status_code != 204 and r.data else None
 
-    def download(self, path, dest, progress=None):
+    def download(self, path, dest, progress=None, resume=False, retry=None):
         r = self.c.get(f"/api/worker/{path}", headers=self.h)
         if r.status_code == 404:
             raise ValueError("not found")
@@ -556,6 +556,10 @@ def test_other_servers(dataset_directory, tmp_path, monkeypatch):
                                                         "size": 5}]
     run = SimpleNamespace(id=job["id"], task=job["task"], params=dict(job["params"]), epoch=0,
                           epochs=job["epochs"], dataset_names=job["dataset_names"])
+    # the export answers ranges: a download cut off goes on from there
+    whole = site.c.get(f"/api/worker/runs/{job['id']}/export", headers=site.h).data
+    part = site.c.get(f"/api/worker/runs/{job['id']}/export", headers={**site.h, "Range": "bytes=10-"})
+    assert part.status_code == 206 and part.data == whole[10:]
     remote = worker.RemoteIO(site, job, run)
     worker.execute(run, command=_fake_command(str(script)), io=remote)
     # the model file came from the site, into the worker's folder
@@ -616,6 +620,10 @@ def test_other_servers(dataset_directory, tmp_path, monkeypatch):
                           epochs=job["epochs"], dataset_names=job["dataset_names"])
     worker.execute(run, command=_fake_command(str(script)), io=worker.RemoteIO(site, job, run))
     gone = t.get(f"/api/train/{early['id']}").get_json()
+    # kept unpacked from the first one: no download, no unzipping; data/ links there
+    kept = [f for f in os.listdir(worker._cache_dir())]
+    assert len(kept) == 1 and not kept[0].endswith(".zip"), kept
+    assert "is already here (unpacked)" in open(os.path.join(site_work(slow["id"]), "train.log")).read()
     # (the export is kept from before: no new download)
     assert gone["status"] == "stopped" and gone["epoch"] == 0 and "is already here" in open(
         os.path.join(site_work(early["id"]), "train.log")).read()
@@ -756,3 +764,72 @@ def test_gpu_used_elsewhere(tmp_path, monkeypatch):
     runner.heartbeat("RTX 3090", name="main", run_id=None, gpu=dict(busy))
     shown = {t["name"]: t for t in admin.get("/api/train/status").get_json()["trainers"]}["main"]
     assert shown["gpu"]["busy"] is True
+
+
+def test_worker_download_goes_on(tmp_path, monkeypatch):
+    """A download cut off goes on from where it stopped (HTTP Range); a part
+    left from before is used only when it is known to be the same file."""
+    import requests
+    from trainer import worker
+    monkeypatch.setattr(worker, "RETRY_SECONDS", 0)
+    body = bytes(range(256)) * 4096  # 1 MB
+
+    class Response:
+        def __init__(self, start, cut):
+            self.start, self.cut = start, cut
+            self.status_code = 206 if start else 200
+            self.headers = {"Content-Length": str(len(body) - start)}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, size):
+            sent = self.start
+            while sent < len(body):
+                if self.cut is not None and sent >= self.cut:
+                    raise requests.exceptions.ChunkedEncodingError("cut")
+                piece = body[sent:sent + 100_000]
+                sent += len(piece)
+                yield piece
+
+    class Http:
+        def __init__(self, cuts):
+            self.cuts, self.ranges = list(cuts), []
+
+        def get(self, url, stream, timeout, headers):
+            start = int(headers["Range"][6:-1]) if headers.get("Range") else 0
+            self.ranges.append(start)
+            return Response(start, self.cuts.pop(0) if self.cuts else None)
+
+    site = worker.Site("http://site", "t")
+    site.http = Http([300_000, 700_000])
+    told = []
+    dest = tmp_path / "export.zip"
+    site.download("x", str(dest), resume=True, retry=told.append)
+    assert dest.read_bytes() == body and len(told) == 2
+    assert site.http.ranges == [0, 300_000, 700_000]
+
+    # a part from before: used when resuming, thrown away otherwise
+    (tmp_path / "again.zip.part").write_bytes(body[:500_000])
+    site.http = Http([])
+    site.download("x", str(tmp_path / "again.zip"), resume=True)
+    assert (tmp_path / "again.zip").read_bytes() == body and site.http.ranges == [500_000]
+    (tmp_path / "model.pt.part").write_bytes(b"old")
+    site.http = Http([])
+    site.download("x", str(tmp_path / "model.pt"))
+    assert (tmp_path / "model.pt").read_bytes() == body and site.http.ranges == [0]
+
+    # it gives up after DOWNLOAD_RETRIES
+    monkeypatch.setattr(worker, "DOWNLOAD_RETRIES", 1)
+    site.http = Http([0, 0, 0])
+    try:
+        site.download("x", str(tmp_path / "never.zip"), resume=True)
+        raise AssertionError("no error")
+    except requests.exceptions.ChunkedEncodingError:
+        pass

@@ -13,7 +13,7 @@
 # WORKER_IMAGE picks another image (a pinned version, or the annotator's own
 # image copied over: see the README).
 #
-# Its working files (exports kept for the next time, base weights, runs that
+# Its working files (exports kept unpacked for the next time, base weights, runs that
 # can still be resumed) are in ./worker. Requires the NVIDIA Container Toolkit.
 services:
   trainer-worker:
@@ -31,6 +31,8 @@ services:
       YOLO_CONFIG_DIR: /work/.ultralytics
       # exports kept here (GB)
       WORKER_CACHE_GB: ${WORKER_CACHE_GB:-30}
+      # a download cut off goes on from where it stopped, this many times
+      WORKER_DOWNLOAD_RETRIES: ${WORKER_DOWNLOAD_RETRIES:-8}
       # nvidia-smi in the container: a GPU used outside this site (a training
       # run by hand on this computer) takes no queued training until it is free
       NVIDIA_DRIVER_CAPABILITIES: compute,utility

@@ -19,15 +19,20 @@ import requests
 
 from . import runner
 from .gpu import Monitor
-from .runner import (POLL_SECONDS, _unpack, archive_path, execute, last_weights, package, work_dir)
+from .runner import (POLL_SECONDS, _locate, _unpack, archive_path, execute, last_weights, package, work_dir)
 
 logger = logging.getLogger("trainer.worker")
 
 RETRY_SECONDS = 10
 # results go back in pieces of this size (a proxy may refuse large uploads)
 PART_BYTES = 8 * 1024 * 1024
-# exports kept here, so training on one again needs no new download
+# exports kept here (unpacked), so training on one again needs no new
+# download, no unzipping and no new scan of the labels
 CACHE_GB = float(os.getenv("WORKER_CACHE_GB", "30"))
+# a download cut off goes on from where it stopped, this many times
+DOWNLOAD_RETRIES = int(os.getenv("WORKER_DOWNLOAD_RETRIES", "8"))
+# an unpacked export in the cache is complete when it has this file
+_COMPLETE = ".complete"
 HEARTBEAT_SECONDS = 10
 
 
@@ -50,16 +55,52 @@ class Site:
         r.raise_for_status()
         return r.json() if r.status_code != 204 and r.content else None
 
-    def download(self, path, dest, progress=None):
-        """``progress(done, total)`` now and then; it returns True to give up."""
+    def download(self, path, dest, progress=None, resume=False, retry=None):
+        """``progress(done, total)`` now and then; it returns True to give up.
+        A connection that drops goes on from where it stopped (HTTP Range),
+        up to DOWNLOAD_RETRIES times; ``retry(text)`` hears about it.
+        ``resume``: a ``dest.part`` left from before is the same file (the
+        name says which version), so it goes on from there too."""
         tmp = dest + ".part"
-        with self.http.get(f"{self.url}/{path}", stream=True, timeout=60) as r:
+        if not resume and os.path.exists(tmp):
+            os.remove(tmp)
+        failures = 0
+        while True:
+            try:
+                self._download_once(path, tmp, progress)
+                break
+            except requests.exceptions.HTTPError:
+                raise
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout,
+                    requests.exceptions.ChunkedEncodingError) as e:
+                failures += 1
+                if failures > DOWNLOAD_RETRIES:
+                    raise
+                text = (f"Connection lost at {_size(tmp) / 1e6:.0f} MB ({e.__class__.__name__}); "
+                        f"going on in {RETRY_SECONDS} s ({failures}/{DOWNLOAD_RETRIES})")
+                logger.warning("%s: %s", path, text)
+                if retry and retry(text):
+                    raise Stopped()
+                time.sleep(RETRY_SECONDS)
+        os.replace(tmp, dest)
+        return dest
+
+    def _download_once(self, path, tmp, progress):
+        start = _size(tmp)
+        headers = {"Range": f"bytes={start}-"} if start else {}
+        with self.http.get(f"{self.url}/{path}", stream=True, timeout=60, headers=headers) as r:
             if r.status_code == 404:
                 raise ValueError((r.json() or {}).get("message") or "not found on the site")
+            if r.status_code == 416:  # nothing after what is here: the file changed
+                os.remove(tmp)
+                return self._download_once(path, tmp, progress)
             r.raise_for_status()
+            if r.status_code != 206:  # the whole file (no ranges): from the start
+                start = 0
             total = int(r.headers.get("Content-Length") or 0)
-            done, told = 0, 0
-            with open(tmp, "wb") as fp:
+            total = start + total if total else 0
+            done, told = start, 0
+            with open(tmp, "ab" if start else "wb") as fp:
                 for chunk in r.iter_content(1024 * 1024):
                     fp.write(chunk)
                     done += len(chunk)
@@ -67,10 +108,10 @@ class Site:
                         told = time.monotonic()
                         if progress(done, total):
                             raise Stopped()
+            if total and done < total:  # closed early without an error
+                raise requests.exceptions.ChunkedEncodingError(f"got {done} of {total} bytes")
             if progress:
                 progress(done, total)
-        os.replace(tmp, dest)
-        return dest
 
 
 def _size(path):
@@ -136,7 +177,7 @@ class RemoteIO:
             logger.warning("run %s: could not reach the site: %s", self.run.id, e)
         return self.stop
 
-    def _fetch(self, path, dest, what):
+    def _fetch(self, path, dest, what, resume=False):
         def progress(done, total):
             mb = done / 1e6
             text = f"{what}: {mb:.0f} / {total / 1e6:.0f} MB" if total else f"{what}: {mb:.0f} MB"
@@ -145,7 +186,8 @@ class RemoteIO:
             return self._status(text)
         if self._status(f"{what}…", line=True):
             raise Stopped()
-        self.site.download(path, dest, progress)
+        self.site.download(path, dest, progress, resume=resume,
+                           retry=lambda text: self._status(text, line=True))
 
     def prepare(self, work, resume):
         # model files of the site (uploaded, from its Models page)
@@ -170,24 +212,55 @@ class RemoteIO:
             raise ValueError("the unpacked data and the export are both gone" if resume
                              else "the export file no longer exists")
         cached = _cached_export(export)
+        unpacked = cached[:-len(".zip")] if cached else None
+        if unpacked and os.path.isfile(os.path.join(unpacked, _COMPLETE)):
+            os.utime(unpacked)  # recently used
+            if self._status(f"Export #{export.get('id')} is already here (unpacked)", line=True):
+                raise Stopped()
+            return self._use(work, unpacked, export)
         if cached and os.path.isfile(cached):
             os.utime(cached)  # recently used
             self._status(f"Export #{export.get('id')} is already here", line=True)
         else:
             target = cached or os.path.join(work, "export.zip")
-            self._fetch(f"runs/{self.run.id}/export", target, f"Downloading export #{export.get('id')}")
+            self._fetch(f"runs/{self.run.id}/export", target, f"Downloading export #{export.get('id')}",
+                        resume=bool(cached))
             cached = target
-            _prune_cache(keep=cached)
         try:
             if self._status("Unpacking the export…", line=True):
                 raise Stopped()
-            data = _unpack(SimpleNamespace(path=cached, folder=export.get("folder")),
-                           os.path.join(work, "data"), self.run.task)
-            self._status("Starting the training…", line=True)
-            return data
+            if not unpacked:
+                data = _unpack(SimpleNamespace(path=cached, folder=export.get("folder")),
+                               os.path.join(work, "data"), self.run.task)
+                self._status("Starting the training…", line=True)
+                return data
+            # kept unpacked for the next time; the zip is not needed then
+            tmp = unpacked + ".tmp"
+            _unpack(SimpleNamespace(path=cached, folder=export.get("folder")), tmp, self.run.task)
+            open(os.path.join(tmp, _COMPLETE), "w").close()
+            if os.path.isdir(unpacked):
+                shutil.rmtree(unpacked)
+            os.rename(tmp, unpacked)
+            os.remove(cached)
+            return self._use(work, unpacked, export)
         finally:
             if not cached.startswith(_cache_dir()) and os.path.exists(cached):
                 os.remove(cached)
+            if unpacked:
+                shutil.rmtree(unpacked + ".tmp", ignore_errors=True)
+            _prune_cache(keep=unpacked)
+
+    def _use(self, work, unpacked, export):
+        """The training's data/ is the kept unpacked export (a link)."""
+        link = os.path.join(work, "data")
+        if os.path.islink(link) or os.path.isfile(link):
+            os.remove(link)
+        elif os.path.isdir(link):
+            shutil.rmtree(link)
+        os.symlink(unpacked, link)
+        data = _locate(unpacked, self.run.task, export.get("folder"))
+        self._status("Starting the training…", line=True)
+        return data
 
     def fail(self, error):
         try:
@@ -341,19 +414,44 @@ def _cached_export(export):
     return os.path.join(_cache_dir(), f"export-{export.get('id')}-{export['size']}-{export.get('mtime', 0)}.zip")
 
 
+def _tree_size(path):
+    if not os.path.isdir(path):
+        return _size(path)
+    return sum(_size(os.path.join(folder, f)) for folder, _, files in os.walk(path) for f in files)
+
+
+def _in_use():
+    """Kept exports that trainings here still use (their data/ links to them)."""
+    root = os.path.join(runner.models_dir(), ".training")
+    used = set()
+    for name in os.listdir(root) if os.path.isdir(root) else []:
+        link = os.path.join(root, name, "data")
+        if os.path.islink(link):
+            used.add(os.path.realpath(link))
+    return used
+
+
 def _prune_cache(keep=None):
-    """Oldest-used exports go when the kept ones pass WORKER_CACHE_GB."""
+    """Oldest-used exports (zip or unpacked) go when the kept ones pass
+    WORKER_CACHE_GB; not those trainings here still use."""
     folder = _cache_dir()
     if not os.path.isdir(folder):
         return
-    files = [os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".zip")]
-    files.sort(key=lambda f: os.path.getatime(f) if os.path.exists(f) else 0)
-    total = sum(_size(f) for f in files)
-    for f in files:
+    entries = [os.path.join(folder, f) for f in os.listdir(folder)
+               if f.endswith((".zip", ".zip.part")) or os.path.isfile(os.path.join(folder, f, _COMPLETE))]
+    entries.sort(key=lambda f: os.path.getmtime(f) if os.path.exists(f) else 0)
+    sizes = {f: _tree_size(f) for f in entries}
+    total = sum(sizes.values())
+    used = _in_use() | ({os.path.realpath(keep)} if keep else set())
+    for f in entries:
         if total <= CACHE_GB * 1e9:
             break
-        if f != keep:
-            total -= _size(f)
+        if os.path.realpath(f) in used:
+            continue
+        total -= sizes[f]
+        if os.path.isdir(f):
+            shutil.rmtree(f, ignore_errors=True)
+        else:
             os.remove(f)
 
 
