@@ -29,6 +29,15 @@
                 <option v-for="c in summary.categories" :key="c.id" :value="c.id">{{ c.name }} ({{ c.count.toLocaleString() }})</option>
               </select>
             </div>
+            <div class="mb-2">
+              <label class="form-label small mb-1" :for="modalId + 'Status'">{{ $t('aiCleanup.status') }}</label>
+              <select :id="modalId + 'Status'" v-model="filters.status" class="form-select form-select-sm">
+                <option value="">{{ $t('aiCleanup.allStatuses') }}</option>
+                <option v-for="s in summary.statuses || []" :key="s.status" :value="s.status">
+                  {{ $t('review.status.' + s.status) }} ({{ s.count.toLocaleString() }})
+                </option>
+              </select>
+            </div>
             <div class="form-check mb-3">
               <input :id="modalId + 'Keep'" v-model="filters.keep_edited" type="checkbox" class="form-check-input" />
               <label class="form-check-label small" :for="modalId + 'Keep'">{{ $t('aiCleanup.keepEdited') }}</label>
@@ -70,7 +79,7 @@
 import axios from "axios";
 import { showModal, hideModal } from "@/libs/modal";
 
-/** Send annotations models made to the trash, all at once (by model / category). */
+/** Send annotations models made to the trash, all at once (by model / category / image status). */
 export default {
   name: "AiCleanupModal",
   props: {
@@ -82,7 +91,7 @@ export default {
   data() {
     return {
       summary: null, counting: false, deleting: false, confirming: false, request: 0,
-      filters: { model: "", category_id: "", keep_edited: true }
+      filters: { model: "", category_id: "", status: "", keep_edited: true }
     };
   },
   watch: {

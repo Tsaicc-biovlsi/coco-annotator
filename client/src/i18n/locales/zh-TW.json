@@ -2093,6 +2093,8 @@
     "unknownModel": "（舊的，沒有記錄模型）",
     "category": "類別",
     "allCategories": "所有類別",
+    "status": "圖片狀態",
+    "allStatuses": "所有狀態",
     "keepEdited": "保留有人點選或修改過的（只刪除模型產生後沒人動過的）",
     "matching": "會刪除 {n} 個標註（{images} 張圖）。",
     "nothing": "沒有符合條件的標註。",

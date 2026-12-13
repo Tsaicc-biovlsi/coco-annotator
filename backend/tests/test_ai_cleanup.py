@@ -98,3 +98,23 @@ def test_only_editors_may_delete(world, made):
     UserModel(username="ai_stranger", password=hash_password("pw"), name="s", is_admin=False).save()
     stranger.post("/api/user/login", json={"username": "ai_stranger", "password": "pw"})
     assert stranger.post(f"/api/dataset/{made['ds']}/ai/delete", json={}).status_code == 400
+
+
+def test_only_on_images_with_a_status(world, made):
+    """e.g. "unlabeled" images with AI results: those on submitted images stay."""
+    from database import ImageModel
+    c = world["client"]
+    first, second = made["images"][0], made["images"][1]
+    before = (first.status, second.status)
+    ImageModel.objects(id=first.id).update(set__status="labeled")
+    ImageModel.objects(id=second.id).update(set__status="unlabeled")
+    try:
+        s = c.get(f"/api/dataset/{made['ds']}/ai", query_string={"status": "labeled"}).get_json()
+        assert {x["status"]: x["count"] for x in s["statuses"]}["labeled"] == 1
+        assert s["matching"] == 1 and s["matching_images"] == 1
+        assert c.get(f"/api/dataset/{made['ds']}/ai", query_string={"status": "x"}).status_code == 400
+        r = c.post(f"/api/dataset/{made['ds']}/ai/delete", json={"status": "unlabeled", "model": "a.pt"}).get_json()
+        assert r["deleted"] == 1 and _live(made["ids"]) == {"human", "a1", "b1", "edited", "nomodel"}
+    finally:
+        ImageModel.objects(id=first.id).update(set__status=before[0])
+        ImageModel.objects(id=second.id).update(set__status=before[1])

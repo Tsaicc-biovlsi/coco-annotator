@@ -1316,11 +1316,17 @@ class DatasetScan(Resource):
 NO_MODEL = '__none__'  # filter: model results whose model was not recorded (older runs)
 
 
-def _ai_annotations(dataset, model=None, category_id=None, image_id=None, keep_edited=True):
+def _ai_annotations(dataset, model=None, category_id=None, image_id=None, keep_edited=True, status=None):
     """Annotations a model made in the dataset (still there). ``keep_edited``
     leaves out those someone worked on in the annotator since: selecting one
-    there records an editing session (so "touched", even if not moved)."""
+    there records an editing session (so "touched", even if not moved).
+    ``status``: only on images with that review status (e.g. 'unlabeled')."""
     query = AnnotationModel.objects(dataset_id=dataset.id, deleted=False, source='model')
+    if status:
+        images = ImageModel.objects(dataset_id=dataset.id)
+        images = images.filter(Q(status=None) | Q(status='unlabeled')) if status == 'unlabeled' \
+            else images.filter(status=status)
+        query = query.filter(image_id__in=images.distinct('id'))
     if model == NO_MODEL:
         query = query.filter(Q(model__exists=False) | Q(model=None) | Q(model=''))
     elif model:
@@ -1342,8 +1348,11 @@ def _ai_filters(source):
             raise ValueError(f"{key}: a number")
     keep = source.get('keep_edited', True)
     keep = keep if isinstance(keep, bool) else str(keep).lower() not in ('0', 'false', 'no')
+    status = source.get('status') or None
+    if status is not None and status not in ImageModel.STATUSES:
+        raise ValueError(f"status: one of {', '.join(ImageModel.STATUSES)}")
     return {"model": source.get('model') or None, "category_id": number('category_id'),
-            "image_id": number('image_id'), "keep_edited": keep}
+            "image_id": number('image_id'), "keep_edited": keep, "status": status}
 
 
 @api.route('/<int:dataset_id>/ai')
@@ -1352,7 +1361,7 @@ class DatasetAiAnnotations(Resource):
     @login_required
     def get(self, dataset_id):
         """ How many annotations models made here: per model and category, and
-        how many match the filters (?model, category_id, image_id, keep_edited) """
+        how many match the filters (?model, category_id, image_id, status, keep_edited) """
         dataset = current_user.datasets.filter(id=dataset_id, deleted=False).first()
         if dataset is None:
             return {'message': 'Invalid dataset id'}, 400
@@ -1363,10 +1372,16 @@ class DatasetAiAnnotations(Resource):
         _mark_sources(dataset.id)  # older runs: mark what models made
         everything = _ai_annotations(dataset, keep_edited=False)
         edited = everything.count() - _ai_annotations(dataset).count()
-        models, categories = {}, {}
-        for row in everything.only('model', 'category_id').as_pymongo():
+        models, categories, per_image = {}, {}, {}
+        for row in everything.only('model', 'category_id', 'image_id').as_pymongo():
             models[row.get('model') or ''] = models.get(row.get('model') or '', 0) + 1
             categories[row['category_id']] = categories.get(row['category_id'], 0) + 1
+            per_image[row['image_id']] = per_image.get(row['image_id'], 0) + 1
+        # per review status of the images they are on ("unlabeled" images with AI results, ...)
+        statuses = {}
+        for row in ImageModel.objects(id__in=list(per_image)).only('id', 'status').as_pymongo():
+            key = row.get('status') or 'unlabeled'
+            statuses[key] = statuses.get(key, 0) + per_image[row['_id']]
         names = {c.id: c.name for c in CategoryModel.objects(id__in=list(categories)).only('id', 'name')}
         matching = _ai_annotations(dataset, **filters)
         return {
@@ -1374,6 +1389,7 @@ class DatasetAiAnnotations(Resource):
             'models': [{'name': k, 'count': v} for k, v in sorted(models.items(), key=lambda kv: -kv[1])],
             'categories': [{'id': k, 'name': names.get(k, str(k)), 'count': v}
                            for k, v in sorted(categories.items(), key=lambda kv: -kv[1])],
+            'statuses': [{'status': k, 'count': statuses[k]} for k in ImageModel.STATUSES if k in statuses],
             'matching': matching.count(), 'matching_images': len(matching.distinct('image_id')),
             'can_edit': current_user.can_edit(dataset),
         }
