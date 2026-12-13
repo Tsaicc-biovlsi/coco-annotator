@@ -661,7 +661,7 @@ export default {
       }
       const mem = steps.filter(p => p.gpu_mem != null).map(p => [p.x, p.gpu_mem]);
       if (mem.some(p => p[1] > 0)) {
-        other.push({ key: "gpu", title: "gpu_mem", hint: this.$t("train.curve.hint.gpu_mem"), series: [{ name: "GB", color: "#495057", points: mem }] });
+        other.push({ key: "gpu", title: "gpu_mem", hint: this.$t("train.curve.hint.gpu_mem"), series: [{ name: "GB", color: "#868e96", points: mem }] });
       }
       const times = byEpoch("time");
       if (times.length > 1) {
@@ -1356,7 +1356,7 @@ export default {
   align-items: baseline;
   gap: 4px 14px;
   background: rgba(255,193,7,.12);
-  border: 1px solid #ffe8a1;
+  border: 1px solid var(--ca-warning-bg);
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 0.85rem;

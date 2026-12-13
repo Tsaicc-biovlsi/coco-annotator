@@ -117,8 +117,8 @@ export default {
 
 <style scoped>
 .panel {
-  background: #fff;
-  border: 1px solid #cfe1f7;
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-info-bg);
   border-radius: 10px;
   padding: 14px 16px;
 }
@@ -131,11 +131,11 @@ export default {
   border-radius: 8px;
   padding: 7px 11px;
 }
-.note.ok { background: #f1faf4; border-color: #cbead5; color: #1f6b32; }
-.note.warn { background: #fff8e6; border-color: #f6e2a8; color: #6b5200; }
-.note.danger { background: #fdf0f3; border-color: #f4c7d3; color: #a61e4d; }
+.note.ok { background: var(--ca-success-bg); border-color: var(--ca-success-bg); color: var(--ca-success-text); }
+.note.warn { background: var(--ca-warning-bg); border-color: var(--ca-warning-bg); color: var(--ca-warning-text); }
+.note.danger { background: var(--ca-danger-bg); border-color: var(--ca-danger-bg); color: var(--ca-danger-text); }
 th, td { white-space: nowrap; }
-th { font-size: 12px; color: #868e96; font-weight: 600; }
-.label { color: #868e96; }
-.best { font-weight: 700; color: #2b8a3e; }
+th { font-size: 12px; color: var(--ca-text-muted); font-weight: 600; }
+.label { color: var(--ca-text-muted); }
+.best { font-weight: 700; color: var(--ca-success-text); }
 </style>

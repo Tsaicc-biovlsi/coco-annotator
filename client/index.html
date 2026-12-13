@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" data-theme="dark" data-bs-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
@@ -8,6 +8,15 @@
     <link rel="icon" href="/favicon.ico" />
 
     <title>COCO Annotator</title>
+    <script>
+      // the theme before anything draws (no flash): dark unless chosen light
+      try {
+        if (localStorage.getItem("ca-theme") === "light") {
+          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.setAttribute("data-bs-theme", "light");
+        }
+      } catch (e) {}
+    </script>
   </head>
 
   <body>

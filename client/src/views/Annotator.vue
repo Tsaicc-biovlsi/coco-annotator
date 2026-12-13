@@ -1,5 +1,6 @@
 <template>
-  <div style="display: block; height: inherit;" :class="{ 'edit-readonly': readonlyLock }">
+  <div style="display: block; height: inherit;" class="ca-dark" data-bs-theme="dark" :class="{ 'edit-readonly': readonlyLock }">
+    <!-- dark in both themes (like the original annotator): theme.css .ca-dark -->
     
     <aside v-show="panels.show.left" class="left-panel shadow-lg">
       <div v-show="mode == 'segment'">

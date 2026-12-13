@@ -455,7 +455,9 @@
     "seeModels": "See all models on the Models page"
   },
   "nav": {
-    "language": "Language"
+    "language": "Language",
+    "themeLight": "Light theme",
+    "themeDark": "Dark theme"
   },
   "navBar": {
     "admin": "Admin",

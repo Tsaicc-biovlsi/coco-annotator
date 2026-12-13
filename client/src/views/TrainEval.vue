@@ -500,14 +500,14 @@ export default {
 <style scoped>
 .eval-page {
   text-align: left;
-  background: #f4f6f9;
+  background: var(--ca-surface);
 }
 .min-w-0 {
   min-width: 0;
 }
 .panel {
-  background: #fff;
-  border: 1px solid #e6e9ef;
+  background: var(--ca-panel);
+  border: 1px solid var(--ca-border);
   border-radius: 10px;
   padding: 14px 16px;
 }
@@ -529,19 +529,19 @@ export default {
 }
 .option-label {
   font-size: 13px;
-  color: #495057;
+  color: var(--ca-text);
   font-weight: 600;
   margin-bottom: 6px;
 }
 .option-help {
   font-size: 12px;
-  color: #868e96;
+  color: var(--ca-text-muted);
   margin-top: 6px;
 }
 .run-list {
   max-height: 240px;
   overflow-y: auto;
-  border: 1px solid #edf0f4;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
 }
 .run-item {
@@ -549,7 +549,7 @@ export default {
   align-items: baseline;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--ca-border);
   cursor: pointer;
   margin: 0;
 }
@@ -557,7 +557,7 @@ export default {
   border-bottom: 0;
 }
 .run-item.on {
-  background: #f3f8fe;
+  background: var(--ca-primary-soft);
 }
 .run-item.off {
   opacity: 0.45;
@@ -568,8 +568,8 @@ export default {
   font-size: 12px;
 }
 .names {
-  background: #f8f9fb;
-  border: 1px solid #edf0f4;
+  background: var(--ca-surface);
+  border: 1px solid var(--ca-border);
   border-radius: 6px;
   padding: 8px 10px;
   margin: 8px 0 4px;
@@ -596,26 +596,26 @@ export default {
   gap: 8px;
   align-items: baseline;
   font-size: 13px;
-  background: #f3f8fe;
-  border: 1px solid #dbe8f8;
-  color: #33475b;
+  background: var(--ca-primary-soft);
+  border: 1px solid var(--ca-info-bg);
+  color: var(--ca-text);
   border-radius: 8px;
   padding: 7px 11px;
 }
 .note.ok {
-  background: #f1faf4;
-  border-color: #cbead5;
-  color: #1f6b32;
+  background: var(--ca-success-bg);
+  border-color: var(--ca-success-bg);
+  color: var(--ca-success-text);
 }
 .note.warn {
-  background: #fff8e6;
-  border-color: #f6e2a8;
-  color: #6b5200;
+  background: var(--ca-warning-bg);
+  border-color: var(--ca-warning-bg);
+  color: var(--ca-warning-text);
 }
 .note.danger {
-  background: #fdf0f3;
-  border-color: #f4c7d3;
-  color: #a61e4d;
+  background: var(--ca-danger-bg);
+  border-color: var(--ca-danger-bg);
+  color: var(--ca-danger-text);
 }
 .eval-head {
   display: flex;
@@ -634,13 +634,13 @@ export default {
   gap: 10px;
 }
 .kpi {
-  border: 1px solid #e6e9ef;
+  border: 1px solid var(--ca-border);
   border-radius: 10px;
   padding: 10px 12px;
 }
 .kpi-label {
   font-size: 12px;
-  color: #868e96;
+  color: var(--ca-text-muted);
   font-weight: 600;
 }
 .kpi-value {
@@ -650,7 +650,7 @@ export default {
 }
 .kpi-sub {
   font-size: 12px;
-  color: #868e96;
+  color: var(--ca-text-muted);
 }
 table th,
 table td {
@@ -658,7 +658,7 @@ table td {
 }
 thead th {
   font-size: 12px;
-  color: #868e96;
+  color: var(--ca-text-muted);
   font-weight: 600;
 }
 .plots {
@@ -670,18 +670,18 @@ thead th {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border: 1px solid #e6e9ef;
+  border: 1px solid var(--ca-border);
   border-radius: 8px;
   padding: 6px;
   font-size: 11px;
-  color: #495057;
-  background: #fff;
+  color: var(--ca-text);
+  background: var(--ca-panel);
   text-align: left;
   cursor: zoom-in;
   min-width: 0;
 }
 .plot:hover {
-  border-color: #2a78d6;
+  border-color: var(--ca-primary);
 }
 .plot img {
   width: 100%;
@@ -713,7 +713,7 @@ thead th {
   max-width: 100%;
   max-height: calc(var(--vh, 100vh) - 90px);
   object-fit: contain;
-  background: #fff;
+  background: var(--ca-panel);
   border-radius: 6px;
 }
 .lightbox-close {

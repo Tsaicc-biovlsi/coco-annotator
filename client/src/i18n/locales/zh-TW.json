@@ -455,7 +455,9 @@
     "seeModels": "到「模型」頁查看所有模型"
   },
   "nav": {
-    "language": "語言"
+    "language": "語言",
+    "themeLight": "切換成淺色主題",
+    "themeDark": "切換成深色主題"
   },
   "navBar": {
     "admin": "管理",

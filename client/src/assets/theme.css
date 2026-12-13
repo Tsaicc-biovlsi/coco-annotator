@@ -5,6 +5,12 @@
  * bootstrap-compat layer, while layout/structure stay untouched:
  * this file only recolours, re-rounds and re-types the existing UI.
  *
+ * Two themes: <html data-theme="dark|light"> (index.html sets it before
+ * the page draws; the navigation bar switches it). The --ca-* colours have
+ * light and dark values; the rules that recolour Bootstrap apply only in
+ * the dark theme (:where() keeps their specificity as it was), and in
+ * .ca-dark (the annotator, dark in both themes like the original).
+ *
  * Palette
  *   app background   #14171e
  *   panel            #1b1f29
@@ -15,6 +21,43 @@
  */
 
 :root {
+  /* light (the original look); dark below */
+  --ca-bg: #f5f6f8;
+  --ca-panel: #ffffff;
+  --ca-surface: #f1f3f5;
+  --ca-surface-hover: #e9ecef;
+  --ca-border: #e3e6ea;
+  --ca-border-strong: #ced4da;
+  --ca-text: #212529;
+  --ca-text-muted: #6c757d;
+  --ca-heading: #212529;
+  --ca-primary: #0d6efd;
+  --ca-primary-hover: #0b5ed7;
+  --ca-primary-soft: rgba(13, 110, 253, 0.12);
+  /* tints: a soft background and readable text on it */
+  --ca-info-bg: rgba(13, 110, 253, 0.1);
+  --ca-info-text: #1c64c4;
+  --ca-success-bg: rgba(25, 135, 84, 0.12);
+  --ca-success-text: #1f6b32;
+  --ca-warning-bg: rgba(255, 159, 28, 0.15);
+  --ca-warning-text: #9a4d00;
+  --ca-danger-bg: rgba(220, 53, 69, 0.1);
+  --ca-danger-text: #a61e4d;
+  --ca-purple-bg: rgba(111, 66, 193, 0.11);
+  --ca-purple-text: #6741d9;
+  --ca-cyan-bg: rgba(13, 202, 240, 0.14);
+  --ca-cyan-text: #0b7285;
+  --ca-radius: 10px;
+  --ca-radius-sm: 8px;
+  --ca-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC",
+    "PingFang TC", "Microsoft JhengHei", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+}
+
+/* dark: the default (index.html), or chosen in the navigation bar;
+   .ca-dark keeps a part of the page dark in the light theme (the annotator) */
+:root:where([data-theme="dark"]),
+.ca-dark {
   color-scheme: dark;
 
   --ca-bg: #14171e;
@@ -25,9 +68,22 @@
   --ca-border-strong: #333a4a;
   --ca-text: #e6e9f0;
   --ca-text-muted: #8b93a7;
+  --ca-heading: #ffffff;
   --ca-primary: #5b6cff;
   --ca-primary-hover: #4a5bf0;
   --ca-primary-soft: rgba(91, 108, 255, 0.16);
+  --ca-info-bg: rgba(91, 108, 255, 0.16);
+  --ca-info-text: #aab4ff;
+  --ca-success-bg: rgba(25, 135, 84, 0.2);
+  --ca-success-text: #7be0a3;
+  --ca-warning-bg: rgba(255, 193, 7, 0.15);
+  --ca-warning-text: #ffd166;
+  --ca-danger-bg: rgba(220, 53, 69, 0.18);
+  --ca-danger-text: #ff8a94;
+  --ca-purple-bg: rgba(111, 66, 193, 0.24);
+  --ca-purple-text: #c4a6ff;
+  --ca-cyan-bg: rgba(13, 202, 240, 0.14);
+  --ca-cyan-text: #6fd8f2;
   --ca-radius: 10px;
   --ca-radius-sm: 8px;
   --ca-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC",
@@ -68,81 +124,99 @@
   --bs-form-invalid-color: #ff8a7a;
 }
 
-html,
-body {
+html:where([data-theme="dark"]),
+:where(.ca-dark),
+:where(html[data-theme="dark"]) body {
   background-color: var(--ca-bg);
   color: var(--ca-text);
   font-family: var(--ca-font);
 }
 
-#app {
+:where(html[data-theme="dark"]) #app,
+:where(.ca-dark) {
   font-family: var(--ca-font);
   color: var(--ca-text);
   background-color: var(--ca-bg);
 }
 
-::selection {
+:where(html[data-theme="dark"]) ::selection,
+:where(.ca-dark) ::selection {
   background: rgba(91, 108, 255, 0.45);
   color: #fff;
 }
 
 /* Slim dark scrollbars everywhere (annotator panels included) */
-* {
+:where(html[data-theme="dark"]) *,
+:where(.ca-dark) * {
   scrollbar-width: thin;
   scrollbar-color: #3a4256 transparent;
 }
-::-webkit-scrollbar {
+:where(html[data-theme="dark"]) ::-webkit-scrollbar,
+:where(.ca-dark) ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-track {
+:where(html[data-theme="dark"]) ::-webkit-scrollbar-track,
+:where(.ca-dark) ::-webkit-scrollbar-track {
   background: transparent;
   box-shadow: none;
 }
-::-webkit-scrollbar-thumb {
+:where(html[data-theme="dark"]) ::-webkit-scrollbar-thumb,
+:where(.ca-dark) ::-webkit-scrollbar-thumb {
   background: #3a4256;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover {
+:where(html[data-theme="dark"]) ::-webkit-scrollbar-thumb:hover,
+:where(.ca-dark) ::-webkit-scrollbar-thumb:hover {
   background: #4a546e;
 }
 
 /* ---------- navigation ---------- */
-.navbar {
+:where(html[data-theme="dark"]) .navbar,
+:where(.ca-dark) .navbar {
   background-color: var(--ca-panel) !important;
   border-bottom: 1px solid var(--ca-border);
   box-shadow: none;
 }
-.navbar .navbar-brand {
+:where(html[data-theme="dark"]) .navbar .navbar-brand,
+:where(.ca-dark) .navbar .navbar-brand {
   color: var(--ca-text);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
-.navbar .navbar-brand:hover,
-.navbar .navbar-brand:focus {
+:where(html[data-theme="dark"]) .navbar .navbar-brand:hover,
+:where(.ca-dark) .navbar .navbar-brand:hover,
+:where(html[data-theme="dark"]) .navbar .navbar-brand:focus,
+:where(.ca-dark) .navbar .navbar-brand:focus {
   color: #fff;
 }
-.navbar .nav-link {
+:where(html[data-theme="dark"]) .navbar .nav-link,
+:where(.ca-dark) .navbar .nav-link {
   color: var(--ca-text-muted);
   border-radius: var(--ca-radius-sm);
   padding-left: 0.7rem;
   padding-right: 0.7rem;
 }
-.navbar .nav-link:hover,
-.navbar .nav-link:focus {
+:where(html[data-theme="dark"]) .navbar .nav-link:hover,
+:where(.ca-dark) .navbar .nav-link:hover,
+:where(html[data-theme="dark"]) .navbar .nav-link:focus,
+:where(.ca-dark) .navbar .nav-link:focus {
   color: var(--ca-text);
   background-color: var(--ca-surface-hover);
   text-decoration: none;
 }
-.navbar .nav-item.active .nav-link,
-.navbar .nav-link.active {
+:where(html[data-theme="dark"]) .navbar .nav-item.active .nav-link,
+:where(.ca-dark) .navbar .nav-item.active .nav-link,
+:where(html[data-theme="dark"]) .navbar .nav-link.active,
+:where(.ca-dark) .navbar .nav-link.active {
   color: #fff;
   background-color: var(--ca-primary-soft);
   box-shadow: inset 0 0 0 1px rgba(91, 108, 255, 0.4);
 }
 
 /* ---------- surfaces ---------- */
-.card {
+:where(html[data-theme="dark"]) .card,
+:where(.ca-dark) .card {
   --bs-card-bg: var(--ca-panel);
   --bs-card-border-color: var(--ca-border);
   --bs-card-cap-bg: var(--ca-surface);
@@ -150,7 +224,8 @@ body {
   border-radius: var(--ca-radius);
   box-shadow: var(--bs-box-shadow-sm);
 }
-.modal-content {
+:where(html[data-theme="dark"]) .modal-content,
+:where(.ca-dark) .modal-content {
   --bs-modal-bg: var(--ca-panel);
   --bs-modal-color: var(--ca-text);
   --bs-modal-border-color: var(--ca-border-strong);
@@ -159,10 +234,12 @@ body {
   border-radius: 14px;
   box-shadow: var(--bs-box-shadow-lg);
 }
-.modal-header .btn-close {
+:where(html[data-theme="dark"]) .modal-header .btn-close,
+:where(.ca-dark) .modal-header .btn-close {
   filter: invert(1) grayscale(1) brightness(1.6);
 }
-.dropdown-menu {
+:where(html[data-theme="dark"]) .dropdown-menu,
+:where(.ca-dark) .dropdown-menu {
   --bs-dropdown-bg: var(--ca-surface);
   --bs-dropdown-color: var(--ca-text);
   --bs-dropdown-border-color: var(--ca-border-strong);
@@ -174,18 +251,21 @@ body {
   border-radius: var(--ca-radius);
   box-shadow: var(--bs-box-shadow);
 }
-.popover {
+:where(html[data-theme="dark"]) .popover,
+:where(.ca-dark) .popover {
   --bs-popover-bg: var(--ca-surface);
   --bs-popover-border-color: var(--ca-border-strong);
   --bs-popover-header-bg: var(--ca-panel);
   --bs-popover-body-color: var(--ca-text);
 }
-.offcanvas {
+:where(html[data-theme="dark"]) .offcanvas,
+:where(.ca-dark) .offcanvas {
   --bs-offcanvas-bg: var(--ca-panel);
   --bs-offcanvas-color: var(--ca-text);
   --bs-offcanvas-border-color: var(--ca-border);
 }
-.accordion {
+:where(html[data-theme="dark"]) .accordion,
+:where(.ca-dark) .accordion {
   --bs-accordion-bg: var(--ca-panel);
   --bs-accordion-color: var(--ca-text);
   --bs-accordion-border-color: var(--ca-border);
@@ -194,7 +274,8 @@ body {
   --bs-accordion-active-bg: var(--ca-surface);
   --bs-accordion-active-color: #fff;
 }
-.list-group {
+:where(html[data-theme="dark"]) .list-group,
+:where(.ca-dark) .list-group {
   --bs-list-group-bg: var(--ca-panel);
   --bs-list-group-color: var(--ca-text);
   --bs-list-group-border-color: var(--ca-border);
@@ -206,7 +287,8 @@ body {
   --bs-list-group-active-border-color: var(--ca-primary);
   border-radius: var(--ca-radius);
 }
-.table {
+:where(html[data-theme="dark"]) .table,
+:where(.ca-dark) .table {
   --bs-table-bg: transparent;
   --bs-table-color: var(--ca-text);
   --bs-table-border-color: var(--ca-border);
@@ -215,25 +297,30 @@ body {
   --bs-table-hover-bg: rgba(91, 108, 255, 0.08);
   --bs-table-hover-color: #fff;
 }
-.breadcrumb {
+:where(html[data-theme="dark"]) .breadcrumb,
+:where(.ca-dark) .breadcrumb {
   background-color: var(--ca-panel);
   border: 1px solid var(--ca-border);
   border-radius: var(--ca-radius-sm);
 }
-.breadcrumb-item.active {
+:where(html[data-theme="dark"]) .breadcrumb-item.active,
+:where(.ca-dark) .breadcrumb-item.active {
   color: var(--ca-text-muted);
 }
-hr {
+:where(html[data-theme="dark"]) hr,
+:where(.ca-dark) hr {
   border-color: var(--ca-border);
   opacity: 1;
 }
 
 /* ---------- buttons ---------- */
-.btn {
+:where(html[data-theme="dark"]) .btn,
+:where(.ca-dark) .btn {
   --bs-btn-border-radius: var(--ca-radius-sm);
   font-weight: 500;
 }
-.btn-primary {
+:where(html[data-theme="dark"]) .btn-primary,
+:where(.ca-dark) .btn-primary {
   --bs-btn-bg: var(--ca-primary);
   --bs-btn-border-color: var(--ca-primary);
   --bs-btn-hover-bg: var(--ca-primary-hover);
@@ -243,8 +330,10 @@ hr {
   --bs-btn-disabled-bg: var(--ca-primary);
   --bs-btn-disabled-border-color: var(--ca-primary);
 }
-.btn-secondary,
-.btn-light {
+:where(html[data-theme="dark"]) .btn-secondary,
+:where(.ca-dark) .btn-secondary,
+:where(html[data-theme="dark"]) .btn-light,
+:where(.ca-dark) .btn-light {
   --bs-btn-color: #cfd6e4;
   --bs-btn-bg: var(--ca-surface);
   --bs-btn-border-color: var(--ca-border-strong);
@@ -258,7 +347,8 @@ hr {
   --bs-btn-disabled-bg: var(--ca-surface);
   --bs-btn-disabled-border-color: var(--ca-border);
 }
-.btn-outline-primary {
+:where(html[data-theme="dark"]) .btn-outline-primary,
+:where(.ca-dark) .btn-outline-primary {
   --bs-btn-color: #8fa0ff;
   --bs-btn-border-color: rgba(91, 108, 255, 0.55);
   --bs-btn-hover-bg: var(--ca-primary);
@@ -266,8 +356,10 @@ hr {
   --bs-btn-active-bg: var(--ca-primary);
   --bs-btn-active-border-color: var(--ca-primary);
 }
-.btn-outline-secondary,
-.btn-outline-dark {
+:where(html[data-theme="dark"]) .btn-outline-secondary,
+:where(.ca-dark) .btn-outline-secondary,
+:where(html[data-theme="dark"]) .btn-outline-dark,
+:where(.ca-dark) .btn-outline-dark {
   --bs-btn-color: #cfd6e4;
   --bs-btn-border-color: var(--ca-border-strong);
   --bs-btn-hover-color: #fff;
@@ -277,68 +369,87 @@ hr {
   --bs-btn-active-bg: #2c3448;
   --bs-btn-active-border-color: #424c63;
 }
-.btn-outline-light {
+:where(html[data-theme="dark"]) .btn-outline-light,
+:where(.ca-dark) .btn-outline-light {
   --bs-btn-color: #cfd6e4;
   --bs-btn-border-color: var(--ca-border-strong);
   --bs-btn-hover-color: #fff;
   --bs-btn-hover-bg: var(--ca-surface-hover);
   --bs-btn-hover-border-color: #424c63;
 }
-.btn-link {
+:where(html[data-theme="dark"]) .btn-link,
+:where(.ca-dark) .btn-link {
   --bs-btn-color: #8fa0ff;
   --bs-btn-hover-color: #aab8ff;
 }
-.btn:focus-visible,
-.form-control:focus,
-.form-select:focus,
-.form-check-input:focus {
+:where(html[data-theme="dark"]) .btn:focus-visible,
+:where(.ca-dark) .btn:focus-visible,
+:where(html[data-theme="dark"]) .form-control:focus,
+:where(.ca-dark) .form-control:focus,
+:where(html[data-theme="dark"]) .form-select:focus,
+:where(.ca-dark) .form-select:focus,
+:where(html[data-theme="dark"]) .form-check-input:focus,
+:where(.ca-dark) .form-check-input:focus {
   border-color: var(--ca-primary);
   box-shadow: 0 0 0 0.2rem rgba(91, 108, 255, 0.3);
 }
 
 /* ---------- forms ---------- */
-.form-control,
-.form-select {
+:where(html[data-theme="dark"]) .form-control,
+:where(.ca-dark) .form-control,
+:where(html[data-theme="dark"]) .form-select,
+:where(.ca-dark) .form-select {
   --bs-body-bg: var(--ca-surface);
   background-color: var(--ca-surface);
   border-color: var(--ca-border-strong);
   color: var(--ca-text);
   border-radius: var(--ca-radius-sm);
 }
-.form-control::placeholder {
+:where(html[data-theme="dark"]) .form-control::placeholder,
+:where(.ca-dark) .form-control::placeholder {
   color: #6b7386;
 }
-.form-control:disabled,
-.form-select:disabled {
+:where(html[data-theme="dark"]) .form-control:disabled,
+:where(.ca-dark) .form-control:disabled,
+:where(html[data-theme="dark"]) .form-select:disabled,
+:where(.ca-dark) .form-select:disabled {
   background-color: var(--ca-panel);
   color: var(--ca-text-muted);
 }
-.form-check-input {
+:where(html[data-theme="dark"]) .form-check-input,
+:where(.ca-dark) .form-check-input {
   background-color: var(--ca-surface);
   border-color: var(--ca-border-strong);
 }
-.form-check-input:checked {
+:where(html[data-theme="dark"]) .form-check-input:checked,
+:where(.ca-dark) .form-check-input:checked {
   background-color: var(--ca-primary);
   border-color: var(--ca-primary);
 }
-.form-range::-webkit-slider-runnable-track {
+:where(html[data-theme="dark"]) .form-range::-webkit-slider-runnable-track,
+:where(.ca-dark) .form-range::-webkit-slider-runnable-track {
   background-color: var(--ca-border-strong);
 }
-.form-range::-webkit-slider-thumb {
+:where(html[data-theme="dark"]) .form-range::-webkit-slider-thumb,
+:where(.ca-dark) .form-range::-webkit-slider-thumb {
   background-color: var(--ca-primary);
 }
-.input-group-text {
+:where(html[data-theme="dark"]) .input-group-text,
+:where(.ca-dark) .input-group-text {
   background-color: var(--ca-panel);
   border-color: var(--ca-border-strong);
   color: var(--ca-text-muted);
 }
-.form-text,
-.text-muted {
+:where(html[data-theme="dark"]) .form-text,
+:where(.ca-dark) .form-text,
+:where(html[data-theme="dark"]) .text-muted,
+:where(.ca-dark) .text-muted {
   color: var(--ca-text-muted) !important;
 }
 
 /* ---------- tabs, pagination, progress, alerts ---------- */
-.nav-tabs {
+:where(html[data-theme="dark"]) .nav-tabs,
+:where(.ca-dark) .nav-tabs {
   --bs-nav-tabs-border-color: var(--ca-border);
   --bs-nav-tabs-link-hover-border-color: var(--ca-border);
   --bs-nav-tabs-link-active-color: #fff;
@@ -346,17 +457,21 @@ hr {
   --bs-nav-tabs-link-active-border-color: var(--ca-border) var(--ca-border)
     var(--ca-panel);
 }
-.nav-tabs .nav-link {
+:where(html[data-theme="dark"]) .nav-tabs .nav-link,
+:where(.ca-dark) .nav-tabs .nav-link {
   color: var(--ca-text-muted);
 }
-.nav-pills {
+:where(html[data-theme="dark"]) .nav-pills,
+:where(.ca-dark) .nav-pills {
   --bs-nav-pills-link-active-bg: var(--ca-primary);
 }
-.nav-pills .nav-link {
+:where(html[data-theme="dark"]) .nav-pills .nav-link,
+:where(.ca-dark) .nav-pills .nav-link {
   color: var(--ca-text-muted);
   border-radius: var(--ca-radius-sm);
 }
-.pagination {
+:where(html[data-theme="dark"]) .pagination,
+:where(.ca-dark) .pagination {
   --bs-pagination-bg: var(--ca-panel);
   --bs-pagination-color: var(--ca-text);
   --bs-pagination-border-color: var(--ca-border);
@@ -369,40 +484,48 @@ hr {
   --bs-pagination-disabled-color: #565e70;
   --bs-pagination-disabled-border-color: var(--ca-border);
 }
-.progress {
+:where(html[data-theme="dark"]) .progress,
+:where(.ca-dark) .progress {
   --bs-progress-bg: var(--ca-border);
   --bs-progress-bar-bg: var(--ca-primary);
   border-radius: 999px;
 }
-.alert {
+:where(html[data-theme="dark"]) .alert,
+:where(.ca-dark) .alert {
   border-radius: var(--ca-radius);
   border-width: 1px;
 }
-.alert-warning {
+:where(html[data-theme="dark"]) .alert-warning,
+:where(.ca-dark) .alert-warning {
   --bs-alert-color: #ffd98a;
   --bs-alert-bg: rgba(255, 193, 7, 0.12);
   --bs-alert-border-color: rgba(255, 193, 7, 0.45);
 }
-.alert-danger {
+:where(html[data-theme="dark"]) .alert-danger,
+:where(.ca-dark) .alert-danger {
   --bs-alert-color: #ffb3a7;
   --bs-alert-bg: rgba(220, 53, 69, 0.14);
   --bs-alert-border-color: rgba(220, 53, 69, 0.5);
 }
-.alert-success {
+:where(html[data-theme="dark"]) .alert-success,
+:where(.ca-dark) .alert-success {
   --bs-alert-color: #9fe8bb;
   --bs-alert-bg: rgba(25, 135, 84, 0.16);
   --bs-alert-border-color: rgba(25, 135, 84, 0.5);
 }
-.alert-info {
+:where(html[data-theme="dark"]) .alert-info,
+:where(.ca-dark) .alert-info {
   --bs-alert-color: #a8ccff;
   --bs-alert-bg: rgba(91, 108, 255, 0.14);
   --bs-alert-border-color: rgba(91, 108, 255, 0.5);
 }
-.badge {
+:where(html[data-theme="dark"]) .badge,
+:where(.ca-dark) .badge {
   border-radius: 6px;
   font-weight: 600;
 }
-kbd {
+:where(html[data-theme="dark"]) kbd,
+:where(.ca-dark) kbd {
   background-color: var(--ca-surface-hover);
   border: 1px solid var(--ca-border-strong);
   border-bottom-width: 2px;
@@ -410,73 +533,98 @@ kbd {
   color: #cfd6e4;
   box-shadow: none;
 }
-code {
+:where(html[data-theme="dark"]) code,
+:where(.ca-dark) code {
   color: #a8ccff;
 }
 
 /* Light utility classes used across pages become dark surfaces.
    (Bootstrap utilities are !important, so these must be too.) */
-.bg-white,
-.bg-light {
+:where(html[data-theme="dark"]) .bg-white,
+:where(.ca-dark) .bg-white,
+:where(html[data-theme="dark"]) .bg-light,
+:where(.ca-dark) .bg-light {
   background-color: var(--ca-panel) !important;
 }
-.bg-body {
+:where(html[data-theme="dark"]) .bg-body,
+:where(.ca-dark) .bg-body {
   background-color: var(--ca-bg) !important;
 }
-.text-dark,
-.text-body {
+:where(html[data-theme="dark"]) .text-dark,
+:where(.ca-dark) .text-dark,
+:where(html[data-theme="dark"]) .text-body,
+:where(.ca-dark) .text-body {
   color: var(--ca-text) !important;
 }
-.border,
-.border-top,
-.border-bottom,
-.border-left,
-.border-right,
-.border-start,
-.border-end {
+:where(html[data-theme="dark"]) .border,
+:where(.ca-dark) .border,
+:where(html[data-theme="dark"]) .border-top,
+:where(.ca-dark) .border-top,
+:where(html[data-theme="dark"]) .border-bottom,
+:where(.ca-dark) .border-bottom,
+:where(html[data-theme="dark"]) .border-left,
+:where(.ca-dark) .border-left,
+:where(html[data-theme="dark"]) .border-right,
+:where(.ca-dark) .border-right,
+:where(html[data-theme="dark"]) .border-start,
+:where(.ca-dark) .border-start,
+:where(html[data-theme="dark"]) .border-end,
+:where(.ca-dark) .border-end {
   border-color: var(--ca-border) !important;
 }
-.shadow,
-.shadow-sm,
-.shadow-lg {
+:where(html[data-theme="dark"]) .shadow,
+:where(.ca-dark) .shadow,
+:where(html[data-theme="dark"]) .shadow-sm,
+:where(.ca-dark) .shadow-sm,
+:where(html[data-theme="dark"]) .shadow-lg,
+:where(.ca-dark) .shadow-lg {
   box-shadow: var(--bs-box-shadow-sm) !important;
 }
 
 /* ---------- third-party widgets ---------- */
 /* toastr popups */
-#toast-container > div {
+:where(html[data-theme="dark"]) #toast-container > div,
+:where(.ca-dark) #toast-container > div {
   border-radius: var(--ca-radius);
   box-shadow: var(--bs-box-shadow);
   opacity: 0.97;
 }
-.toast-success {
+:where(html[data-theme="dark"]) .toast-success,
+:where(.ca-dark) .toast-success {
   background-color: #1e7a4c;
 }
-.toast-error {
+:where(html[data-theme="dark"]) .toast-error,
+:where(.ca-dark) .toast-error {
   background-color: #b03a3a;
 }
-.toast-warning {
+:where(html[data-theme="dark"]) .toast-warning,
+:where(.ca-dark) .toast-warning {
   background-color: #9a7414;
 }
-.toast-info {
+:where(html[data-theme="dark"]) .toast-info,
+:where(.ca-dark) .toast-info {
   background-color: #3d4fd6;
 }
 /* floating-vue tooltips */
-.v-popper__inner {
+:where(html[data-theme="dark"]) .v-popper__inner,
+:where(.ca-dark) .v-popper__inner {
   background: var(--ca-surface) !important;
   color: var(--ca-text) !important;
   border: 1px solid var(--ca-border-strong);
   border-radius: var(--ca-radius-sm) !important;
   box-shadow: var(--bs-box-shadow-sm);
 }
-.v-popper__arrow-inner {
+:where(html[data-theme="dark"]) .v-popper__arrow-inner,
+:where(.ca-dark) .v-popper__arrow-inner {
   border-color: var(--ca-surface) !important;
 }
-.v-popper__arrow-outer {
+:where(html[data-theme="dark"]) .v-popper__arrow-outer,
+:where(.ca-dark) .v-popper__arrow-outer {
   border-color: var(--ca-border-strong) !important;
 }
 /* vue-loading-overlay */
-.vl-overlay .vl-background {
+:where(html[data-theme="dark"]) .vl-overlay .vl-background,
+:where(.ca-dark) .vl-overlay .vl-background {
   background: var(--ca-bg);
   opacity: 0.75;
 }
@@ -495,7 +643,8 @@ code {
   border-right: none;
   border-left: 1px solid var(--ca-border);
 }
-#app .middle-panel {
+:where(html[data-theme="dark"]) #app .middle-panel,
+#app :where(.ca-dark) .middle-panel {
   background-color: #262b36;
 }
 #app .parent-title {
@@ -508,7 +657,8 @@ code {
 }
 
 /* outline-light toggle buttons: active state should not be white */
-.btn-outline-light {
+:where(html[data-theme="dark"]) .btn-outline-light,
+:where(.ca-dark) .btn-outline-light {
   --bs-btn-color: var(--ca-text-muted);
   --bs-btn-border-color: var(--ca-border);
   --bs-btn-hover-color: var(--ca-text);
@@ -608,7 +758,7 @@ code {
   font-size: 1.45rem;
   font-weight: 650;
   letter-spacing: -0.01em;
-  color: #fff;
+  color: var(--ca-heading);
 }
 .ca-page-head h3 .fa:first-child {
   color: var(--ca-primary);
@@ -636,37 +786,58 @@ code {
 .table td, .table th { border-color: var(--ca-border); vertical-align: middle; }
 
 /* status badges: translucent semantic tints on dark */
-.badge.text-bg-success, .badge.bg-success {
+:where(html[data-theme="dark"]) .badge.text-bg-success,
+:where(.ca-dark) .badge.text-bg-success,
+:where(html[data-theme="dark"]) .badge.bg-success,
+:where(.ca-dark) .badge.bg-success {
   background-color: rgba(25, 135, 84, 0.18) !important;
   color: #5fd69a !important;
   box-shadow: inset 0 0 0 1px rgba(25, 135, 84, 0.45);
 }
-.badge.text-bg-warning, .badge.bg-warning {
+:where(html[data-theme="dark"]) .badge.text-bg-warning,
+:where(.ca-dark) .badge.text-bg-warning,
+:where(html[data-theme="dark"]) .badge.bg-warning,
+:where(.ca-dark) .badge.bg-warning {
   background-color: rgba(255, 193, 7, 0.15) !important;
   color: #ffd166 !important;
   box-shadow: inset 0 0 0 1px rgba(255, 193, 7, 0.4);
 }
-.badge.text-bg-danger, .badge.bg-danger {
+:where(html[data-theme="dark"]) .badge.text-bg-danger,
+:where(.ca-dark) .badge.text-bg-danger,
+:where(html[data-theme="dark"]) .badge.bg-danger,
+:where(.ca-dark) .badge.bg-danger {
   background-color: rgba(220, 53, 69, 0.16) !important;
   color: #ff8a94 !important;
   box-shadow: inset 0 0 0 1px rgba(220, 53, 69, 0.45);
 }
-.badge.text-bg-info, .badge.bg-info {
+:where(html[data-theme="dark"]) .badge.text-bg-info,
+:where(.ca-dark) .badge.text-bg-info,
+:where(html[data-theme="dark"]) .badge.bg-info,
+:where(.ca-dark) .badge.bg-info {
   background-color: rgba(13, 202, 240, 0.14) !important;
   color: #6fd8f2 !important;
   box-shadow: inset 0 0 0 1px rgba(13, 202, 240, 0.4);
 }
-.badge.text-bg-primary, .badge.bg-primary {
+:where(html[data-theme="dark"]) .badge.text-bg-primary,
+:where(.ca-dark) .badge.text-bg-primary,
+:where(html[data-theme="dark"]) .badge.bg-primary,
+:where(.ca-dark) .badge.bg-primary {
   background-color: var(--ca-primary-soft) !important;
   color: #aab4ff !important;
   box-shadow: inset 0 0 0 1px rgba(91, 108, 255, 0.5);
 }
-.badge.text-bg-secondary, .badge.bg-secondary {
+:where(html[data-theme="dark"]) .badge.text-bg-secondary,
+:where(.ca-dark) .badge.text-bg-secondary,
+:where(html[data-theme="dark"]) .badge.bg-secondary,
+:where(.ca-dark) .badge.bg-secondary {
   background-color: var(--ca-surface) !important;
   color: var(--ca-text-muted) !important;
   box-shadow: inset 0 0 0 1px var(--ca-border-strong);
 }
-.badge.text-bg-light, .badge.bg-light {
+:where(html[data-theme="dark"]) .badge.text-bg-light,
+:where(.ca-dark) .badge.text-bg-light,
+:where(html[data-theme="dark"]) .badge.bg-light,
+:where(.ca-dark) .badge.bg-light {
   background-color: var(--ca-surface-hover) !important;
   color: var(--ca-text) !important;
   box-shadow: inset 0 0 0 1px var(--ca-border-strong);

@@ -52,7 +52,7 @@ export default {
   gap: 6px;
 }
 .chip {
-  border: 1px solid #e6e9ef;
+  border: 1px solid var(--ca-border);
   border-radius: 999px;
   padding: 2px 11px;
   font-size: 13px;
@@ -60,7 +60,7 @@ export default {
 .head {
   font-size: 12px;
   font-weight: 600;
-  color: #868e96;
+  color: var(--ca-text-muted);
   margin: 10px 0 4px;
 }
 .source {
@@ -73,12 +73,12 @@ export default {
   font-size: 11px;
   border-radius: 999px;
   padding: 0 8px;
-  background: #e6f6ec;
-  color: #2b8a3e;
+  background: var(--ca-success-bg);
+  color: var(--ca-success-text);
 }
 th {
   font-size: 12px;
-  color: #868e96;
+  color: var(--ca-text-muted);
   font-weight: 600;
 }
 </style>

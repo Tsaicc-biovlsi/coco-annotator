@@ -1322,7 +1322,7 @@ export default {
 }
 .aug-op {
   background: rgba(91,108,255,.14);
-  color: #084298;
+  color: var(--ca-info-text);
   border-radius: 999px;
   padding: 0 6px;
   font-size: 0.7rem;
