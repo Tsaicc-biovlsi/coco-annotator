@@ -1801,7 +1801,9 @@
       "any": "any free trainer (whichever is free first)",
       "gpuElsewhere": "GPU in use elsewhere",
       "gpuElsewhereHint": "This GPU is used by something outside this site (e.g. a training run directly on that computer): queued trainings wait until it is free",
-      "waitingGpu": "waiting for its GPU"
+      "waitingGpu": "waiting for its GPU",
+      "versionDiffers": "Ultralytics {theirs}, the site has {site}",
+      "versionDiffersHint": "This trainer runs another Ultralytics version than the site ({site}). Models trained here may continue or evaluate differently: upgrade both together (see the README)."
     },
     "reuse": "Use these settings",
     "reuseHint": "Fill the new training above with this one's model, epochs, imgsz, batch, patience, advanced arguments and server, to change as you like",

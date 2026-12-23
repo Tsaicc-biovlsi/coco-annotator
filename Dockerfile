@@ -36,7 +36,8 @@ RUN pip install -r requirements.txt
 # ultralytics pulls in the GUI build of OpenCV (needs libGL); keep only the
 # headless one, which provides the same cv2 module.
 RUN if [ "$SAM" = "cpu" ]; then \
-      pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
+      pip install --index-url https://download.pytorch.org/whl/cpu \
+          $(grep -E '^(torch|torchvision)==' requirements-sam.txt) \
       && pip install -r requirements-sam.txt; \
     elif [ "$SAM" = "cuda" ]; then \
       pip install -r requirements-sam.txt; \

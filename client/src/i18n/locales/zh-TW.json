@@ -1935,7 +1935,9 @@
       "any": "任何空著的（誰先空出來就誰接）",
       "gpuElsewhere": "GPU 使用中（非本站）",
       "gpuElsewhereHint": "這台的 GPU 正被本站以外的程式使用（例如在那台電腦直接跑的訓練），等它空出來才會接排隊的訓練",
-      "waitingGpu": "等 GPU 空出來"
+      "waitingGpu": "等 GPU 空出來",
+      "versionDiffers": "Ultralytics {theirs}，網站是 {site}",
+      "versionDiffersHint": "這台訓練主機的 Ultralytics 版本和網站（{site}）不同，訓練出來的模型在接續訓練、評估時可能不一致；升級時請兩邊一起升（見 README）。"
     },
     "reuse": "用這次的設定",
     "reuseHint": "把這次的模型、epochs、imgsz、batch、patience、進階參數、訓練伺服器帶入上方新訓練，可以再改",

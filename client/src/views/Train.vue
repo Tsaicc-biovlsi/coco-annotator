@@ -48,6 +48,10 @@
               </div>
             </template>
             <div v-else class="trainer-metric trainer-nodata">{{ $t('train.servers.noGpuData') }}</div>
+            <div v-if="tr.version_differs" class="trainer-version-warn">
+              <i class="fa fa-exclamation-triangle" />
+              {{ $t('train.servers.versionDiffers', { theirs: tr.version, site: status.site_version }) }}
+            </div>
           </div>
           <div v-if="!(status.trainers || []).length" class="trainer-card down">
             <div class="d-flex align-items-center gap-2">
@@ -944,7 +948,8 @@ export default {
       (tr.gpu && tr.gpu.procs ? tr.gpu.procs : []).forEach(p =>
         lines.push(`${p.name || "?"} (pid ${p.pid}) · ${(p.mem / 1024).toFixed(1)} GB`)
       );
-      if (tr.version) lines.push("Ultralytics " + tr.version);
+      if (tr.version) lines.push("Ultralytics " + tr.version + (tr.torch ? " · PyTorch " + tr.torch : ""));
+      if (tr.version_differs) lines.push(this.$t("train.servers.versionDiffersHint", { site: this.status.site_version }));
       return lines.join("\n");
     },
     /** where a run trains / trained / waits to */
@@ -1309,6 +1314,12 @@ export default {
 }
 .trainer-nodata {
   margin-top: 0;
+}
+.trainer-version-warn {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ffd166;
+  white-space: normal;
 }
 .server-name {
   max-width: 220px;

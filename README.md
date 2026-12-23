@@ -304,6 +304,24 @@ sudo docker exec annotator_trainer python -m trainer.shared_migrate --apply
 
 管理：「重新產生 token」會讓舊的立刻失效（那台的 `.env` 要換新的再 `up -d`）；「移除」後那台不能再接訓練，指定給它而還在排隊的訓練改成任何空著的接。
 
+### 升級 Ultralytics 與 PyTorch
+
+版本是鎖定的，網站這台和其他訓練主機要用同一版 Ultralytics（不同版本訓練出來的模型，接續訓練和評估的結果可能不一致）：
+
+- 網站這台：`backend/requirements-sam.txt` 的 `ultralytics==`、`torch==`、`torchvision==`。
+- 其他訓練主機：`docker-compose.worker.yml` 預設的映像檔 `ultralytics/ultralytics:<同一個版本>`。
+
+訓練頁右上角每台訓練主機的卡片，滑鼠移上去會顯示它實際的 Ultralytics／PyTorch 版本；和網站不同時卡片上會出現提醒。
+
+要升級時**兩邊一起升**：
+
+1. 到 [Docker Hub](https://hub.docker.com/r/ultralytics/ultralytics/tags) 確認新版本有對應的映像檔標籤（例如 `8.4.231`）。
+2. 改 `backend/requirements-sam.txt` 的 `ultralytics==<新版本>`；`torch`、`torchvision` 改成那個 Ultralytics 映像檔裡的版本（或它支援的版本）。
+3. 改 `docker-compose.worker.yml` 預設映像檔的標籤成同一個版本（後端測試會檢查兩邊一致）。
+4. 沒有訓練在跑時，重建網站這台：`sudo docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build`。
+5. 每台訓練主機：`git pull`，再 `sudo docker compose -f docker-compose.worker.yml pull && sudo docker compose -f docker-compose.worker.yml up -d`。（`.env` 有自己設 `WORKER_IMAGE` 的主機要一起改；用網站映像檔的主機則重新複製映像檔。）
+6. 回訓練頁確認每台卡片上的版本相同、沒有提醒。
+
 ## 網頁終端機
 
 **預設關閉**：沒有頁面、選單，也不能在身分裡勾這個權限，網站不會發出任何 SSH 連線，伺服器也不用開放 22 port。要使用時在 `.env` 加 `TERMINAL_ENABLED=true` 再 `sudo docker compose up -d`。

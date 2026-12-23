@@ -1,7 +1,12 @@
 # AI-assisted annotation: Segment Anything and your own Ultralytics YOLO
 # models. Installed on top of requirements.txt only when wanted (Docker build
 # arg SAM=cpu|cuda), so the default image stays small and PyTorch-free.
-torch>=2.4
-torchvision>=0.19
+#
+# Exact versions, on purpose: this server and the other training servers
+# (docker-compose.worker.yml: the ultralytics/ultralytics image of the same
+# version) must train with the same Ultralytics. To upgrade, change both
+# together: see "升級 Ultralytics 與 PyTorch" in README.md.
+torch==2.14.1
+torchvision==0.29.1
 segment-anything==1.0
-ultralytics>=8.3
+ultralytics==8.4.175

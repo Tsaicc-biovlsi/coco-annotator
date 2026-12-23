@@ -27,7 +27,9 @@ x-logging: &default-logging
 services:
   trainer-worker:
     logging: *default-logging
-    image: ${WORKER_IMAGE:-ultralytics/ultralytics:latest}
+    # the same Ultralytics version as the site (backend/requirements-sam.txt):
+    # change both together, see README "升級 Ultralytics 與 PyTorch"
+    image: ${WORKER_IMAGE:-ultralytics/ultralytics:8.4.175}
     container_name: annotator_trainer_worker
     restart: unless-stopped
     working_dir: /app

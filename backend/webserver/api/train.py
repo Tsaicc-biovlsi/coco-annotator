@@ -15,7 +15,7 @@ from werkzeug.datastructures import FileStorage
 
 from database import (DatasetModel, ExportModel, TrainRunModel, TrainerStatusModel, TrainUploadModel,
                       TrainWorkerModel)
-from trainer import catalog as model_catalog, shared_data
+from trainer import catalog as model_catalog, shared_data, versions
 from trainer.runner import (TASK_SUFFIX, archive_path, package, queue_resume, resumable, safe_name,
                             uploads_dir, work_dir)
 from ..util import activity
@@ -104,9 +104,14 @@ def trainers():
             continue
         out.append({'name': key, 'kind': (r.kind if r else 'remote') or 'local', 'alive': _alive(r),
                     'device': r.device if r else '', 'version': r.version if r else '',
+                    'torch': ((r.catalog or {}).get('torch') if r else None) or '',
                     'run_id': r.run_id if r else None,
                     'gpu': _gpu_of(r),
                     'seen_at': r.seen_at.isoformat() + 'Z' if r and r.seen_at else None})
+    # a trainer on another Ultralytics version than the site's is pointed out
+    site = versions.site_version(out)
+    for row in out:
+        row['version_differs'] = versions.differs(row['version'], site)
     return out
 
 
@@ -289,6 +294,7 @@ class TrainerStatus(Resource):
             'queued': TrainRunModel.objects(status='queued').count(),
             'running': TrainRunModel.objects(status='running').count(),
             'tasks': list(TRAINABLE), 'version': first['version'] if first else '',
+            'site_version': versions.site_version(all_trainers) or '',
         }
 
 

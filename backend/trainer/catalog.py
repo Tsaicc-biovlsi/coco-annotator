@@ -5,6 +5,8 @@ trainer publishes this, so the page offers exactly what it can run."""
 import os
 import re
 
+from . import versions
+
 # task of a model name (suffix); names with other suffixes are not offered
 _SUFFIX_TASK = {"seg": "segment", "pose": "pose", "obb": "obb", "cls": "classify"}
 # not trainable here (other model kinds, special datasets / inputs)
@@ -122,7 +124,9 @@ def build():
         })
     args = {k: v for k, v in DEFAULT_CFG_DICT.items() if k not in BLOCKED_ARGS and k not in _NOT_TRAINING}
     return {"families": [f for f in fams.values() if f["items"]], "args": args,
-            "version": getattr(ultralytics, "__version__", None), "fitness": fitness_weights()}
+            "version": getattr(ultralytics, "__version__", None), "fitness": fitness_weights(),
+            # shown next to it on the training page
+            "torch": versions.installed("torch"), "torchvision": versions.installed("torchvision")}
 
 
 def names(catalog):
