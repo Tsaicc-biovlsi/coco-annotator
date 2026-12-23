@@ -323,3 +323,44 @@ def test_a_refused_save_names_the_editor_and_stores_nothing(dataset_directory):
     assert member.post("/api/annotator/data", json=body).status_code == 409
     assert edit_lock.holder(image_id) == "lock_kown"
     edit_lock.release(image_id, "lock_kown")
+
+
+def test_taking_over_after_the_editor_left_gets_their_saved_work(dataset_directory):
+    """What the page relies on when it goes from read-only to editing: it is
+    told it is read-only, then that the image is free, then that the lock is
+    its own, and loading the image again gives what the editor saved (so the
+    page does not save its older copy over it)."""
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_l")
+    member = _login("lock_lmem")
+    category = owner.get(f"/api/annotator/data/{image_id}").get_json()["categories"][0]
+    r = owner.post("/api/annotation/", json={"image_id": image_id, "category_id": category["id"]})
+    annotation_id = r.get_json()["id"]
+
+    def body(note):
+        return {"image": {"id": image_id}, "dataset": {}, "categories": [{
+            "id": category["id"], "name": category["name"],
+            "annotations": [{"id": annotation_id, "metadata": {"note": note}}]}]}
+
+    def note_of(client):
+        data = client.get(f"/api/annotator/data/{image_id}").get_json()
+        return data["categories"][0]["annotations"][0]["metadata"].get("note")
+
+    with _sockets(owner, member) as (s_owner, s_member):
+        assert s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)["you"] is True
+        got = s_member.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert got["you"] is False and got["holder"] == "lock_lown" and got["can_force"] is False
+        stale_copy = body("the member's older copy")
+
+        assert owner.post("/api/annotator/data", json=body("the editor's work")).status_code == 200
+        assert member.post("/api/annotator/data", json=stale_copy).status_code == 409
+        s_member.get_received()
+        s_owner.emit("annotating", {"image_id": image_id, "active": False})
+        told = [m for m in s_member.get_received() if m["name"] == "edit_lock"]
+        assert told and told[-1]["args"][0]["holder"] is None
+
+        got = s_member.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert got["you"] is True and got["holder"] == "lock_lmem"
+        assert note_of(member) == "the editor's work"
+        s_member.emit("annotating", {"image_id": image_id, "active": False})
+    assert edit_lock.holder(image_id) is None

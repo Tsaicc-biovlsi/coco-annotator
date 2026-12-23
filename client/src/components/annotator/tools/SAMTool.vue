@@ -1,4 +1,5 @@
 <script>
+import { editGuard } from "@/components/annotator/editGuard";
 import paper from "paper";
 import axios from "axios";
 import tool from "@/mixins/toolBar/tool";
@@ -413,6 +414,7 @@ export default {
       this.predict();
     },
     onKeyDown(e) {
+      if (editGuard.blocked) return;
       if (!this.isActive) return;
       let tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;

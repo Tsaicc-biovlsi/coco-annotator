@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { heartbeatDue, HEARTBEAT_MS, idleStep, IDLE_MS, saveRefusedBy } from "../annotator/editLockRules";
+import { heartbeatDue, HEARTBEAT_MS, idleStep, IDLE_MS, saveRefusedBy,
+  editingBlocked, savingBlocked, shortcutAllowed, panelInputBlocked } from "../annotator/editLockRules";
 
 const T = 1000000;
 
@@ -61,5 +62,97 @@ describe("a save refused because someone else is editing", () => {
     expect(saveRefusedBy({ response: { status: 403, data: { locked_by: "amy" } } })).toBe(null);
     expect(saveRefusedBy(new Error("Network Error"))).toBe(null);
     expect(saveRefusedBy(null)).toBe(null);
+  });
+});
+
+describe("what is blocked without the edit lock", () => {
+  const mine = { holder: "me", you: true, free: false, stale: false, reloading: false, canEdit: true };
+
+  it("holding the lock: edit and save", () => {
+    expect(editingBlocked(mine)).toBe(false);
+    expect(savingBlocked(mine)).toBe(false);
+  });
+
+  it("someone else is editing: neither", () => {
+    const theirs = { ...mine, holder: "amy", you: false };
+    expect(editingBlocked(theirs)).toBe(true);
+    expect(savingBlocked(theirs)).toBe(true);
+  });
+
+  it("the editor left, not taken over yet: neither", () => {
+    const free = { ...mine, holder: null, you: false, free: true, stale: true };
+    expect(editingBlocked(free)).toBe(true);
+    expect(savingBlocked(free)).toBe(true);
+  });
+
+  it("got the lock after someone else had it: nothing until loaded again", () => {
+    expect(editingBlocked({ ...mine, stale: true })).toBe(true);
+    expect(savingBlocked({ ...mine, stale: true })).toBe(true);
+    expect(editingBlocked({ ...mine, stale: true, reloading: true })).toBe(true);
+    expect(savingBlocked({ ...mine, reloading: true })).toBe(true);
+  });
+
+  it("lock given up when idle and nobody took it: no editing until it is back, saving stays", () => {
+    const idle = { ...mine, holder: null, you: false };
+    expect(editingBlocked(idle)).toBe(true);
+    expect(savingBlocked(idle)).toBe(false);
+  });
+
+  it("someone who may only look is not told they lost a lock", () => {
+    const viewer = { ...mine, holder: null, you: false, canEdit: false };
+    expect(editingBlocked(viewer)).toBe(false);
+    expect(editingBlocked({ ...viewer, holder: "amy" })).toBe(true);
+  });
+});
+
+describe("shortcuts while read-only", () => {
+  it("all of them work when editing is allowed", () => {
+    expect(shortcutAllowed("Delete Current Annotation", false)).toBe(true);
+    expect(shortcutAllowed("Next Image", false)).toBe(true);
+  });
+
+  it("only looking around and changing image work when it is not", () => {
+    ["Move Up Annotations", "Move Down Annotations", "Expand Category", "Collapse Category",
+      "Next Image", "Previous Image", "Center Image", "Approve Or Done", "Reject"]
+      .forEach(name => expect(shortcutAllowed(name, true)).toBe(true));
+    ["New Annotation", "Delete Current Annotation", "Undo Last Action", "BBox Tool", "Rotated BBox Tool",
+      "SAM Tool", "Polygon Tool", "Magic Wand Tool", "Keypoints Tool", "Brush Tool", "Eraser Tool", "Select Tool",
+      "Copy Previous Annotations", "Clear Annotations", "Save",
+      "Remove Current BBox", "Skip Keypoint", "Stop Keypoints", "Remove Current Polygon",
+      "Increase Radius", "Decrease Radius", "Subtract Selection", "Something New"]
+      .forEach(name => expect(shortcutAllowed(name, true)).toBe(false));
+  });
+});
+
+describe("the side panels while read-only", () => {
+  const inPanel = { type: "click", key: undefined, inPanel: true, viewOk: false, control: false };
+
+  it("a click on what changes annotations does not arrive", () => {
+    expect(panelInputBlocked(inPanel)).toBe(true);
+    ["dblclick", "input", "change", "beforeinput", "paste", "drop"].forEach(type =>
+      expect(panelInputBlocked({ ...inPanel, type })).toBe(true));
+  });
+
+  it("show / hide, the search box, changing image and closing a dialog do", () => {
+    expect(panelInputBlocked({ ...inPanel, viewOk: true })).toBe(false);
+    expect(panelInputBlocked({ ...inPanel, viewOk: true, type: "input", control: true })).toBe(false);
+  });
+
+  it("the canvas and the rest of the page are not its business", () => {
+    expect(panelInputBlocked({ ...inPanel, inPanel: false })).toBe(false);
+  });
+
+  it("a press is stopped only in a control (so the list can still be scrolled)", () => {
+    expect(panelInputBlocked({ ...inPanel, type: "mousedown" })).toBe(false);
+    expect(panelInputBlocked({ ...inPanel, type: "mousedown", control: true })).toBe(true);
+  });
+
+  it("keys: no typing and no pressing a focused button, shortcuts go on", () => {
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "a", control: true })).toBe(true);
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "Enter" })).toBe(true);
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: " " })).toBe(true);
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "n" })).toBe(false);
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "Escape", control: true })).toBe(false);
+    expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "Tab", control: true })).toBe(false);
   });
 });

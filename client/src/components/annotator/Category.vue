@@ -15,7 +15,7 @@
       @mouseleave="$emit('focus', null)"
     >
       <div :style="{ color: isVisible ? 'white' : 'gray' }">
-        <div @click="onEyeClick">
+        <div @click="onEyeClick" data-view-ok>
           <i
             v-if="isVisible"
             class="fa fa-eye category-icon"
@@ -30,6 +30,7 @@
           style="color: inherit"
           aria-expanded="false"
           :aria-controls="'collapse' + category.id"
+          data-view-ok
           @click="onClick"
         >
           {{ category.name }}
@@ -37,7 +38,7 @@
         </button>
 
         <i
-          class="fa fa-gear category-icon"
+          class="fa fa-gear category-icon edit-only"
           data-bs-toggle="modal"
           :data-bs-target="'#categorySettings' + category.id"
           style="float: right; color: white"
@@ -50,12 +51,13 @@
           :title="solo ? $t('annotator.soloOff') : $t('annotator.soloOn')"
           style="float: right"
           aria-hidden="true"
+          data-view-ok
           @click.stop="$emit('solo', category.id)"
         />
 
         <i
           @click="createAnnotation"
-          class="fa fa-plus category-icon"
+          class="fa fa-plus category-icon edit-only"
           style="float: right; color: white; padding-right: 0"
           aria-hidden="true"
         />
@@ -70,6 +72,7 @@
       >
         <input
           v-model="search"
+          data-view-ok
           class="annotation-search"
           :placeholder="$t('category.search')"
           :disabled="this.category.annotations.length < 2"

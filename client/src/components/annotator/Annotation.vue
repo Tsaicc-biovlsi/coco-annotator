@@ -8,7 +8,7 @@
       class="list-group-item btn btn-link btn-sm text-start annotation-item"
       :style="{ 'background-color': backgroundColor, color: 'white' }"
     >
-      <div @click="isVisible = !isVisible">
+      <div @click="isVisible = !isVisible" data-view-ok>
         <i
           v-if="isVisible"
           class="fa fa-eye annotation-icon"
@@ -30,6 +30,7 @@
           }"
           aria-expanded="false"
           :aria-controls="'collapse_keypoints' + annotation.id"
+          data-view-ok
           @click="onAnnotationClick(!showKeypoints);"
         >
         <template v-if="name.length === 0">
@@ -47,14 +48,14 @@
         </button>
 
       <i
-        class="fa fa-gear annotation-icon"
+        class="fa fa-gear annotation-icon edit-only"
         style="float:right"
         data-bs-toggle="modal"
         :data-bs-target="'#annotationSettings' + annotation.id"
       />
       <i
         @click="deleteAnnotation"
-        class="fa fa-trash-o annotation-icon"
+        class="fa fa-trash-o annotation-icon edit-only"
         style="float:right"
       />
     </li>
@@ -82,7 +83,7 @@
         <i
           v-if="kp.visibility !== 0"
           @click="onAnnotationKeypointSettingsClick(index)"
-          class="fa fa-gear annotation-icon"
+          class="fa fa-gear annotation-icon edit-only"
           style="float:right; color: lightgray;"
           data-bs-toggle="modal"
           :data-bs-target="'#keypointSettings' + annotation.id"
@@ -90,7 +91,7 @@
         <i
           v-if="kp.visibility !== 0"
           @click="onDeleteKeypointClick(index)"
-          class="fa fa-trash-o annotation-icon"
+          class="fa fa-trash-o annotation-icon edit-only"
           style="float:right; color: lightgray;"
         />
       </li>

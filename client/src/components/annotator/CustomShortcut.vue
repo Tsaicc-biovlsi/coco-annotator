@@ -24,6 +24,8 @@
 
 <script>
 import { modalOpen } from "@/libs/modal";
+import { editGuard } from "@/components/annotator/editGuard";
+import { shortcutAllowed } from "@/components/annotator/editLockRules";
 const NON_TEXT_INPUTS = ["checkbox", "radio", "range", "button", "submit", "reset", "color", "file"];
 
 export default {
@@ -57,6 +59,8 @@ export default {
       if (target === "textarea" || target === "select" || e.target.isContentEditable) return;
 
       e.preventDefault();
+      // read-only: only the shortcuts that change the view or the image
+      if (!shortcutAllowed(this.shortcut.name, editGuard.blocked)) return;
       // so that e.g. Space does not also flip the focused switch
       if (target === "input") e.target.blur();
       this.shortcut.function();

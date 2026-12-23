@@ -42,3 +42,67 @@ export function saveRefusedBy(error) {
   const editor = response.data && response.data.locked_by;
   return typeof editor === "string" && editor ? editor : null;
 }
+
+/**
+ * Whether changing the annotations is blocked. ``lock``: holder (who has
+ * the edit lock), you (it is ours), free (the editor we watched has left),
+ * stale (someone else has had it since this page loaded the annotations),
+ * reloading (loading them again), canEdit (may edit the dataset at all).
+ */
+export function editingBlocked(lock) {
+  if (lock.reloading || lock.stale || lock.free) return true;
+  if (lock.holder && !lock.you) return true;
+  // may edit but does not have the lock (given up when idle, not yet back)
+  return !!lock.canEdit && !lock.you;
+}
+
+/**
+ * Whether saving is blocked: someone else is editing, or what this page
+ * shows may be older than what they saved.
+ */
+export function savingBlocked(lock) {
+  if (lock.reloading || lock.stale || lock.free) return true;
+  return !!lock.holder && !lock.you;
+}
+
+/**
+ * Shortcuts that only change what is shown or which image is open, and the
+ * review ones (a review is not part of the annotations).
+ */
+const VIEW_SHORTCUTS = [
+  "Approve Or Done",
+  "Reject",
+  "Move Up Annotations",
+  "Move Down Annotations",
+  "Expand Category",
+  "Collapse Category",
+  "Next Image",
+  "Previous Image",
+  "Center Image"
+];
+
+/** Whether a shortcut still works while editing is blocked. */
+export function shortcutAllowed(name, blocked) {
+  return !blocked || VIEW_SHORTCUTS.includes(name);
+}
+
+/** The events the side panels are kept from while editing is blocked. */
+export const BLOCKED_INPUT_EVENTS = ["click", "dblclick", "mousedown", "keydown", "beforeinput", "input", "change", "paste", "drop"];
+
+/**
+ * Whether an input event in the annotator is kept from its target while
+ * editing is blocked. inPanel: inside a side panel or a dialog; viewOk:
+ * inside something that only changes the view (or closes a dialog);
+ * control: in a form control.
+ */
+export function panelInputBlocked({ type, key, inPanel, viewOk, control }) {
+  if (!inPanel || viewOk) return false;
+  // a press alone changes nothing, except in a control (a list opens, a slider moves)
+  if (type === "mousedown") return !!control;
+  if (type === "keydown") {
+    if (key === "Tab" || key === "Escape") return false;
+    // typing in a control, or pressing a focused button; other keys stay shortcuts
+    return !!control || key === "Enter" || key === " ";
+  }
+  return true;
+}

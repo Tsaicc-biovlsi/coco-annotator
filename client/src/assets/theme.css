@@ -744,7 +744,11 @@ html:where([data-theme="dark"]),
 }
 
 /* soft edit lock: read-only viewer */
-.edit-readonly .left-panel { opacity: .45; pointer-events: none; }
+/* what changes annotations is dimmed and takes no input (Annotator.vue,
+   onBlockedInput); what only changes the view (data-view-ok) stays */
+.edit-readonly .left-panel .tool-icon-btn:not([data-view-ok]),
+.edit-readonly .right-panel .tool-area,
+.edit-readonly .right-panel .edit-only { opacity: .4; cursor: not-allowed; }
 .edit-lock-banner { z-index: 1080; display: flex; align-items: center; justify-content: center; }
 
 /* ---------- dashboard pages (phase 3) ---------- */

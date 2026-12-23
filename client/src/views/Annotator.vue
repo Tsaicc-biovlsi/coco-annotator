@@ -1,5 +1,5 @@
 <template>
-  <div style="display: block; height: inherit;" class="ca-dark" data-bs-theme="dark" :class="{ 'edit-readonly': readonlyLock }">
+  <div style="display: block; height: inherit;" class="ca-dark" data-bs-theme="dark" :class="{ 'edit-readonly': editBlocked }">
     <!-- dark in both themes (like the original annotator): theme.css .ca-dark -->
     
     <aside v-show="panels.show.left" class="left-panel shadow-lg">
@@ -83,19 +83,19 @@
           :next="image.next"
           :previous="image.previous"
         />
-        <ShowAllButton />
-        <HideAllButton />
+        <ShowAllButton data-view-ok />
+        <HideAllButton data-view-ok />
         <ClearAnnotationsButton />
       </div>
       <hr class="tool-divider" />
-      <CenterButton />
+      <CenterButton data-view-ok />
       <UndoButton />
 
       <hr class="tool-divider" />
 
-      <DownloadButton :image="image" />
+      <DownloadButton :image="image" data-view-ok />
       <SaveButton />
-      <ModeButton v-model:mode="mode" />
+      <ModeButton v-model:mode="mode" data-view-ok />
       <SettingsButton
         :metadata="image.metadata"
         :commands="commands"
@@ -113,11 +113,13 @@
         :nextimage="image.next"
         :filename="image.filename"
         ref="filetitle"
+        data-view-ok
       />
 
       <ReviewBar
         v-if="image.id != null"
         ref="reviewBar"
+        data-view-ok
         :image-id="image.id"
         :dataset-id="dataset && dataset.id"
         :filename="image.filename"
@@ -132,6 +134,7 @@
 
       <HelpPanel
         v-if="image.id != null && loginEnabledForHelp"
+        data-view-ok
         :image-id="image.id"
         :selected-annotation-id="currentAnnotation && currentAnnotation.annotation ? currentAnnotation.annotation.id : null"
         :focus-id="$route.query.help ? Number($route.query.help) : null"
@@ -143,6 +146,7 @@
       <ImageClassPicker
         v-if="image.id != null && (!dataset.task || dataset.task === 'classify' || image.imageClass != null)"
         v-model:value="image.imageClass"
+        class="edit-only"
         :image-id="image.id"
         :categories="categories"
         :can-edit="!!(permissions.dataset && permissions.dataset.edit)"
@@ -152,7 +156,7 @@
       />
 
       <div v-if="categories.length > 5">
-        <div style="padding: 0px 5px">
+        <div style="padding: 0px 5px" data-view-ok>
           <input
             v-model="search"
             class="search"
@@ -161,7 +165,7 @@
         </div>
       </div>
 
-      <div v-if="soloCategory != null && mode == 'segment'" class="solo-tag">
+      <div v-if="soloCategory != null && mode == 'segment'" class="solo-tag" data-view-ok>
         <i class="fa fa-crosshairs" />
         <span class="text-truncate">{{ $t('annotator.onlyCategory', { name: soloName }) }}</span>
         <button type="button" class="btn-close btn-close-white" :aria-label="$t('annotator.soloOff')" @click="soloCategory = null" />
@@ -206,7 +210,7 @@
           </template>
         </div>
 
-        <div v-show="mode == 'label'" style="overflow: auto; max-height: 100%">
+        <div v-show="mode == 'label'" class="edit-only" style="overflow: auto; max-height: 100%">
           <template v-for="(category, index) in categories" :key="category.id + '-label'">
             <div v-if="groupTitle(index) !== null && !search" class="parent-title">
               <i class="fa fa-folder-open-o" /> {{ groupTitle(index) ? pathLabel(groupTitle(index)) : $t('parents.none') }}
@@ -286,7 +290,7 @@
         <canvas class="canvas" id="editor" ref="image" resize />
       </div>
       <!-- the keypoint asked for next -->
-      <div v-if="kpGuide" class="kp-guide">
+      <div v-if="kpGuide && !editBlocked" class="kp-guide">
         <template v-if="!kpGuide.hasBox">
           <i class="fa fa-object-group" />
           <span>{{ $t('kpGuide.needBox') }}</span>
@@ -327,7 +331,10 @@
       </span>
     </div>
 
-    <div v-if="readonlyLock || editLock.free" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
+    <div v-if="lockStale && editLock.you" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
+      <span><i class="fa fa-refresh fa-spin" /> {{ $t('annotator.lockReloading') }}</span>
+    </div>
+    <div v-else-if="readonlyLock || editLock.free" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
       <span>
         <i class="fa fa-lock" />
         <i18n-t v-if="editLock.holder" keypath="annotator.editLockedBy" tag="span"><template #user><b>{{ editLock.holder }}</b></template></i18n-t>
@@ -382,7 +389,10 @@ import Hammer from "hammerjs";
 
 import toastrs from "@/mixins/toastrs";
 import shortcuts from "@/mixins/shortcuts";
-import { heartbeatDue, idleStep, saveRefusedBy } from "@/components/annotator/editLockRules";
+import {
+  heartbeatDue, idleStep, saveRefusedBy, editingBlocked, savingBlocked, panelInputBlocked, BLOCKED_INPUT_EVENTS
+} from "@/components/annotator/editLockRules";
+import { editGuard } from "@/components/annotator/editGuard";
 
 import FileTitle from "@/components/annotator/FileTitle.vue";
 import ReviewBar from "@/components/annotator/ReviewBar.vue";
@@ -572,6 +582,11 @@ export default {
       hammer: null,
       annotating: [],
       editLock: { holder: null, you: true, canForce: false, free: false },
+      // someone else has had the lock since this page loaded the annotations:
+      // what is shown may be out of date and must be loaded again before
+      // editing (lockReloading: that load is running)
+      lockStale: false,
+      lockReloading: false,
       pinching: {
         old_zoom: 1
       }
@@ -615,7 +630,7 @@ export default {
      * the same for a moment (so not in the middle of a drag).
      */
     autosaveTick() {
-      if (this.readonlyLock) return;
+      if (this.saveBlocked) return;
       const a = this.autosave;
       if (!this.doneLoading || a.saving || this.image.id == null) return;
       const signature = this.changeSignature();
@@ -670,6 +685,11 @@ export default {
         if (idle.paused && !document.hidden) {
           idle.paused = false;
           idle.lockKept = false;
+          idle.asked = Date.now();
+          this.requestEditLock();
+        } else if (!document.hidden && this.lockLost && Date.now() - (idle.asked || 0) > 5000) {
+          // working without the lock and nobody else has it: ask for it again
+          idle.asked = Date.now();
           this.requestEditLock();
         }
       };
@@ -701,7 +721,7 @@ export default {
     },
     onPageHide(event) {
       // leaving or hiding the tab: save what has not been saved yet
-      if (this.autosave.saving || !this.isDirty()) return;
+      if (this.saveBlocked || this.autosave.saving || !this.isDirty()) return;
       if (document.visibilityState === "hidden" || event.type === "beforeunload") {
         const data = this.buildSaveData({ auto: true });
         this.autosave.saved = this.changeSignature();
@@ -729,7 +749,8 @@ export default {
      * not: leaving the image then would lose the edits).
      */
     save(callback, options = {}) {
-      if (this.readonlyLock) { if (callback != null) callback(); return Promise.resolve(true); }
+      // read-only, or not yet reloaded after getting the lock: nothing of this page is saved
+      if (this.saveBlocked) { if (callback != null) callback(); return Promise.resolve(true); }
       // someone who may only look at this dataset has nothing to save
       if (this.permissions.dataset && this.permissions.dataset.edit === false) {
         if (callback != null) callback();
@@ -762,6 +783,7 @@ export default {
               this.editLock.holder = editor;
               this.editLock.you = false;
               this.editLock.free = false;
+              this.lockStale = true;
               this.$toastr.warning(this.$t("annotator.saveRefused", { user: editor }));
               if (options.onError) options.onError(error);
               return false;
@@ -1128,7 +1150,9 @@ export default {
       }
     },
     onChordDown(e) {
-      if (this.readonlyLock && e.button === 0) { e.stopPropagation(); e.preventDefault(); return; }
+      // without the edit lock no press reaches the drawing tools (the wheel
+      // still zooms and pans)
+      if (this.editBlocked && e.button !== 1) { e.stopImmediatePropagation(); e.preventDefault(); return; }
       if (this.chord.active) return;
       const both = (e.buttons & 3) === 3;
       if (!both) {
@@ -1222,7 +1246,7 @@ export default {
       refs.brush.setPreferences(preferences.brush || {});
       refs.eraser.setPreferences(preferences.eraser || {});
     },
-    getData(callback) {
+    getData(callback, options = {}) {
       let process = "Loading annotation data";
       this.addProcess(process);
       this.loading.data = true;
@@ -1276,6 +1300,11 @@ export default {
           if (callback != null) callback();
         })
         .catch(() => {
+          if (options.onError) {
+            // (a reload in place: the page stays, with what it showed)
+            this.loading.data = false;
+            return options.onError();
+          }
           this.axiosReqestError(
             "Could not find requested image",
             "Redirecting to previous page."
@@ -1700,6 +1729,7 @@ export default {
     onCanvasDblClick(e) {
       const press = this.dblPress;
       this.dblPress = null;
+      if (this.editBlocked) return;
       if (!press || Date.now() - press.time > 1500 || !this.paper || !this.paper.view) return;
       // in the middle of drawing (e.g. placing polygon points): not for us
       const before = press.snaps[press.tool] || {};
@@ -1889,8 +1919,63 @@ export default {
       } else if ((wasReadonly || this.editLock.free) && this.editLock.you) {
         this.editLock.free = false;
         this.$toastr.success(this.$t("annotator.lockAcquired"));
-        this.autosave.saved = null; // re-baseline: live updates are ours to save now
       }
+      // someone else has it: what this page shows is no longer the last word
+      if (this.readonlyLock) this.lockStale = true;
+      else if (this.editLock.you && this.lockStale) this.reloadForLock();
+    },
+    /**
+     * Editing rights after someone else had them: the annotations are loaded
+     * again from the server first, so that what they did is not overwritten
+     * by what this page still showed. Until that is done nothing can be
+     * edited or saved (lockStale stays set).
+     */
+    reloadForLock() {
+      if (this.lockReloading) return;
+      this.lockReloading = true;
+      const imageId = this.image.id;
+      this.current.annotation = -1;
+      this.resetUndo();   // undo steps of the old state do not apply to the new one
+      this.getData(
+        () => {
+          this.lockReloading = false;
+          if (this.editLock.you) this.lockStale = false;
+        },
+        {
+          onError: () => {
+            this.lockReloading = false;
+            this.$toastr.error(this.$t("annotator.reloadFailed"));
+            clearTimeout(this.lockReloadRetry);
+            this.lockReloadRetry = setTimeout(() => {
+              if (this.image.id === imageId && this.editLock.you && this.lockStale) this.reloadForLock();
+            }, 5000);
+          }
+        }
+      );
+    },
+    /**
+     * While editing is blocked, the side panels and their dialogs take no
+     * input except what only changes the view (marked data-view-ok) and
+     * closing a dialog.
+     */
+    onBlockedInput(e) {
+      if (!this.editBlocked) return;
+      const target = e.target;
+      if (!target || !target.closest || !this.$el.contains(target)) return;
+      const blocked = panelInputBlocked({
+        type: e.type,
+        key: e.key,
+        inPanel: !!target.closest(".left-panel, .right-panel, .modal"),
+        viewOk: !!target.closest("[data-view-ok], [data-bs-dismiss], .btn-close"),
+        control: !!target.closest("input, select, textarea, [contenteditable='true']")
+      });
+      if (blocked) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+    onBlockedTouch(e) {
+      if (this.editBlocked) e.stopImmediatePropagation();   // (a touch draws nothing either)
     },
     requestEditLock(force = false) {
       this.$socket.emit("annotating",
@@ -1913,7 +1998,8 @@ export default {
       if (this.image.next == null || this.goingNext) return;
       const next = this.image.next;
       const bar = this.$refs.reviewBar;
-      if (!bar || !bar.submitOnNext) {
+      // (read-only: moving on submits nothing)
+      if (!bar || !bar.submitOnNext || this.editBlocked) {
         this.$refs.filetitle.route(next);
         return;
       }
@@ -1939,6 +2025,12 @@ export default {
     }
   },
   watch: {
+    editBlocked: {
+      immediate: true,
+      handler(blocked) {
+        editGuard.blocked = blocked;   // (shortcuts and tools look here)
+      }
+    },
     soloCategory() {
       this.keepSolo();
     },
@@ -2024,6 +2116,30 @@ export default {
   computed: {
     readonlyLock() {
       return !!this.editLock.holder && !this.editLock.you;
+    },
+    lockState() {
+      return {
+        holder: this.editLock.holder,
+        you: this.editLock.you,
+        free: this.editLock.free,
+        stale: this.lockStale,
+        reloading: this.lockReloading,
+        // someone who may only look at the dataset never has the lock
+        canEdit: !(this.permissions.dataset && this.permissions.dataset.edit === false)
+      };
+    },
+    /** nothing that changes the annotations may happen now */
+    editBlocked() {
+      return editingBlocked(this.lockState);
+    },
+    /** nothing of this page may be saved now */
+    saveBlocked() {
+      return savingBlocked(this.lockState);
+    },
+    /** may edit the dataset, has no lock, and nobody else has it either */
+    lockLost() {
+      const s = this.lockState;
+      return s.canEdit && !s.you && !s.holder && !s.free;
     },
     zoomPercent() {
       return this.image.scale > 0 ? Math.round(100 / this.image.scale) : null;
@@ -2194,8 +2310,14 @@ export default {
     document.addEventListener("mouseup", this.onChordUp, true);
     window.addEventListener("blur", this.endChord);
     document.addEventListener("visibilitychange", this.onPageHide);
+    BLOCKED_INPUT_EVENTS.forEach(name => document.addEventListener(name, this.onBlockedInput, true));
+    this.$refs.frame.addEventListener("touchstart", this.onBlockedTouch, { capture: true, passive: true });
   },
   beforeUnmount() {
+    BLOCKED_INPUT_EVENTS.forEach(name => document.removeEventListener(name, this.onBlockedInput, true));
+    if (this.$refs.frame) this.$refs.frame.removeEventListener("touchstart", this.onBlockedTouch, { capture: true });
+    clearTimeout(this.lockReloadRetry);
+    editGuard.blocked = false;
     this.stopIdleWatch();
     if (this.hammer) this.hammer.destroy();
     clearInterval(this.autosave.timer);

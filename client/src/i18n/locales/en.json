@@ -69,7 +69,9 @@
     "lockTaken": "{user} took over editing. You are now read-only.",
     "lockFree": "The editor left. You can take over editing.",
     "lockAcquired": "You now have editing rights.",
-    "saveRefused": "{user} is editing this image, so your changes were not saved. You are now in read-only mode."
+    "saveRefused": "{user} is editing this image, so your changes were not saved. You are now in read-only mode.",
+    "lockReloading": "Loading the latest annotations before you can edit…",
+    "reloadFailed": "Could not load the latest annotations. Trying again…"
   },
   "auth": {
     "confirmPassword": "Confirm Password",

@@ -1,4 +1,5 @@
 <script>
+import { editGuard } from "@/components/annotator/editGuard";
 import { modalOpen } from "@/libs/modal";
 import paper from "paper";
 import tool from "@/mixins/toolBar/tool";
@@ -572,6 +573,7 @@ export default {
      * shortcuts (next/previous annotation) do not also fire.
      */
     onNudgeKey(e) {
+      if (editGuard.blocked) return;
       if (!this.isActive || this.drawing || this.drag || this.pendingCommits || modalOpen()) return;
       let step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (!step) return;
@@ -598,6 +600,7 @@ export default {
       this.drawOverlay();
     },
     onKeyDown(e) {
+      if (editGuard.blocked) return;
       if (!this.isActive || !this.drawing) return;
       if (e.key === "Escape") {
         e.preventDefault();
