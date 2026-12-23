@@ -236,7 +236,7 @@ export default {
   font-size: 0.8rem;
 }
 .arg.changed .name code {
-  color: #0a58ca;
+  color: var(--ca-info-text);
   font-weight: 600;
 }
 .hint {

@@ -962,8 +962,8 @@ export default {
   margin-bottom: 6px;
   padding: 3px 8px;
   border-radius: 6px;
-  background: #e7f1ff;
-  color: #0a58ca;
+  background: var(--ca-info-bg);
+  color: var(--ca-info-text);
   font-size: 0.8rem;
 }
 .chat-attach-btn {

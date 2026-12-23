@@ -191,21 +191,27 @@ export default {
   border: 1px solid transparent;
 }
 .chip.on {
-  background: rgba(91,108,255,.14);
-  color: #084298;
+  background: var(--ca-info-bg);
+  color: var(--ca-info-text);
+  border-color: color-mix(in srgb, var(--ca-info-text) 35%, transparent);
+  font-weight: 600;
 }
+/* not in use: still readable, plainly "off" (outlined, struck through) */
 .chip.off {
-  background: var(--ca-surface);
+  background: transparent;
   color: var(--ca-text-muted);
+  border-color: var(--ca-border-strong);
   text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ca-text-muted) 60%, transparent);
 }
 .chip.custom {
-  border-color: #0d6efd;
+  border-color: var(--ca-primary);
+  box-shadow: 0 0 0 1px var(--ca-primary);
 }
 .btnchip {
   cursor: pointer;
 }
 .btnchip:hover {
-  filter: brightness(0.95);
+  filter: brightness(1.15);
 }
 </style>

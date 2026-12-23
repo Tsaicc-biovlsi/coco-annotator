@@ -281,7 +281,7 @@ export default {
   padding: 1px 8px;
   border-radius: 999px;
   background: rgba(91,108,255,.14);
-  color: #0a58ca;
+  color: var(--ca-info-text);
   font-size: 0.85rem;
 }
 .chip.bad {
