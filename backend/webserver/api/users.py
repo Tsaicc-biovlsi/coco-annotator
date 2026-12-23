@@ -1,10 +1,12 @@
 from flask_login import login_user, login_required, logout_user, current_user
 from ..util.passwords import hash_password, check_password, check_and_upgrade
+from flask import request
 from flask_restx import Namespace, Resource, reqparse
 
 from database import UserModel
 from config import Config
 from ..util.query_util import fix_ids
+from ..util import login_guard
 
 import logging
 logger = logging.getLogger('gunicorn.error')
@@ -137,18 +139,28 @@ class UserLogin(Resource):
         """ Logs user in """
         args = login.parse_args()
         username = args.get('username')
+        ip = login_guard.client_ip(request)
+
+        locked = login_guard.locked_seconds(username, ip)
+        if locked:
+            return login_guard.locked_response(locked)
 
         user = UserModel.objects(username__iexact=username).first()
         if user is None:
-            return {'success': False, 'message': 'Could not authenticate user'}, 400
-
-        if check_and_upgrade(user, args.get('password')):
+            login_guard.waste_time(args.get('password'))
+        elif check_and_upgrade(user, args.get('password')):
+            login_guard.record_success(username, ip)
             login_user(user)
 
             logger.info(f'User {current_user.username} has LOGIN')
 
             return {'success': True, 'user': user_json(current_user)}
 
+        # the same answer whether or not the account exists
+        locked = login_guard.record_failure(username, ip)
+        if locked:
+            logger.warning(f'Login locked after repeated failures (from {ip})')
+            return login_guard.locked_response(locked)
         return {'success': False, 'message': 'Could not authenticate user'}, 400
 
 

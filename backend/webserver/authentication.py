@@ -111,8 +111,15 @@ def load_user_from_request(request):
     auth = request.authorization
     if not auth:
         return None
+    # the same limit on wrong passwords as the login page
+    from .util import login_guard
+    ip = login_guard.client_ip(request)
+    if login_guard.locked_seconds(auth.username, ip):
+        return None
     user = UserModel.objects(username__iexact=auth.username).first()
     if user and check_and_upgrade(user, auth.password):
         # login_user(user)
+        login_guard.record_success(auth.username, ip)
         return user
+    login_guard.record_failure(auth.username, ip)
     return None

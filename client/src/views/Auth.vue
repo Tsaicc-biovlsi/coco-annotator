@@ -94,10 +94,16 @@
                     class="form-control"
                   />
                 </div>
+                <div v-if="lockedFor > 0" class="alert alert-warning py-2 small" role="alert">
+                  <i class="fa fa-lock" />
+                  {{ $t('auth.locked') }}
+                  <strong>{{ $t('auth.lockedWait', { time: lockedTime }) }}</strong>
+                </div>
                 <button
                   type="submit"
                   class="btn btn-primary w-100"
                   :class="{ disabled: !loginValid }"
+                  :disabled="lockedFor > 0"
                   @click.prevent="loginUser"
                 >
                   {{ $t('auth.login') }}
@@ -213,7 +219,11 @@ export default {
         loading: false,
         username: "",
         password: ""
-      }
+      },
+      // too many wrong passwords: when logging in may be tried again
+      lockedUntil: 0,
+      now: Date.now(),
+      lockTimer: null
     };
   },
   methods: {
@@ -263,10 +273,27 @@ export default {
           loader.hide();
           this.$router.push(this.redirect);
         },
-        errorCallback: error =>
-          this.axiosReqestError("User Login", error.response.data.message)
+        errorCallback: error => {
+          loader.hide();
+          const data = (error.response && error.response.data) || {};
+          if (error.response && error.response.status === 429 && data.retry_after) {
+            this.lockFor(data.retry_after);
+            return;
+          }
+          this.axiosReqestError("User Login", data.message || String(error));
+        }
       };
       this.login(data);
+    },
+    /** Show how long to wait, counting down until logging in is possible again */
+    lockFor(seconds) {
+      this.now = Date.now();
+      this.lockedUntil = this.now + seconds * 1000;
+      clearInterval(this.lockTimer);
+      this.lockTimer = setInterval(() => {
+        this.now = Date.now();
+        if (this.now >= this.lockedUntil) clearInterval(this.lockTimer);
+      }, 1000);
     },
     /**
      * Returns boolean value if provide string is a valid username
@@ -321,9 +348,18 @@ export default {
       return true;
     },
     loginValid() {
+      if (this.lockedFor > 0) return false;
       if (!this.validUsername(this.loginForm.username)) return false;
       if (this.loginForm.password.length == 0) return false;
       return true;
+    },
+    /** seconds left of a lock after too many wrong passwords */
+    lockedFor() {
+      return Math.max(0, Math.ceil((this.lockedUntil - this.now) / 1000));
+    },
+    lockedTime() {
+      const s = this.lockedFor;
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     },
     totalUsers() {
       return this.$store.state.info.totalUsers;
@@ -355,7 +391,9 @@ export default {
       immediate: true
     }
   },
-  mounted() {}
+  beforeUnmount() {
+    clearInterval(this.lockTimer);
+  }
 };
 </script>
 

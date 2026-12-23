@@ -10,6 +10,7 @@ from .images import *
 from .events import *
 from .users import *
 from .tasks import *
+from .login_attempts import *
 from .activity import *
 from .model_info import *
 from .roles import RoleModel
@@ -68,7 +69,7 @@ def ensure_indexes():
     """
     CategoryModel.drop_old_unique_index()
     for model in (ImageModel, AnnotationModel, DatasetModel, CategoryModel,
-                  UserModel, TaskModel, ExportModel, ActivityModel, HelpModel):
+                  UserModel, TaskModel, ExportModel, ActivityModel, HelpModel, LoginAttemptModel):
         model.ensure_indexes()
 
 

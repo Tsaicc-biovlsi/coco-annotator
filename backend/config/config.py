@@ -106,6 +106,10 @@ class Config:
     ### User Options
     LOGIN_DISABLED = _get_bool("LOGIN_DISABLED", False)
     ALLOW_REGISTRATION = _get_bool('ALLOW_REGISTRATION', True)
+    # Wrong passwords in a row (for one account name, or from one address)
+    # before logging in is refused for LOGIN_LOCK_MINUTES. 0 turns it off.
+    LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", 5))
+    LOGIN_LOCK_MINUTES = int(os.getenv("LOGIN_LOCK_MINUTES", 15))
 
     ### AI assist (Segment Anything)
     #   SAM_CHECKPOINT: sam2.1_b.pt (default, SAM 2.1 via Ultralytics) or
