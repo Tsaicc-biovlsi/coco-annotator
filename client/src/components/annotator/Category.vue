@@ -321,48 +321,62 @@ export default {
       this.category.supercategories = [...this.parents];
       this.category.supercategory = this.parents[0] || "";
     },
+    /** the settings kept with the category (not with the image) */
+    settings() {
+      return {
+        color: this.color,
+        keypoint_labels: this.category.keypoint_labels || [],
+        keypoint_edges: this.category.keypoint_edges || [],
+        keypoint_colors: this.category.keypoint_colors || [],
+        supercategories: parentsOf(this.category)
+      };
+    },
+    /** the server has these settings as they are now (or only some of them) */
+    markSaved(settings = this.settings()) {
+      this.base = this.base || {};
+      Object.entries(settings).forEach(([key, value]) => (this.base[key] = JSON.stringify(value)));
+    },
+    /** the settings changed on this page and not saved yet, {} when none */
+    changedSettings() {
+      if (!this.base) return {};
+      return Object.fromEntries(
+        Object.entries(this.settings()).filter(([key, value]) => this.base[key] !== JSON.stringify(value)));
+    },
+    /** what is not saved yet, to see whether it is still changing ("": nothing) */
+    unsaved(options) {
+      const changed = this.changedSettings();
+      return [
+        Object.keys(changed).length ? this.category.id + JSON.stringify(changed) : "",
+        ...this.annotationRefs().map(a => a.unsaved(options))
+      ].filter(Boolean).join("\n");
+    },
     /**
-     * Exports data for send to backend
-     * @returns {json} Annotation data, and settings
+     * What a save sends: {data, saved}, saved() to be called once the server
+     * has it. Only the settings and the annotations changed on this page;
+     * null: none.
      */
     export(options = {}) {
-      let refs = this.$refs;
-      let categoryData = {
-        // Category Identification
-        id: this.category.id,
-        name: this.category.name,
-        // Show in side bar
-        show: this.category.show,
-        // Show groups on canvas
-        visualize: this.isVisible,
-        color: this.color,
-        metadata: [],
-        annotations: [],
-        supercategory: this.category.supercategory,
-        supercategories: parentsOf(this.category),
-        keypoint_labels: this.category.keypoint_labels,
-        keypoint_edges: this.category.keypoint_edges,
-        keypoint_colors: this.category.keypoint_colors,
+      const changed = JSON.parse(JSON.stringify(this.changedSettings()));
+      const annotations = this.annotationRefs().map(a => a.export(options)).filter(Boolean);
+      if (!annotations.length && !Object.keys(changed).length) return null;
+      return {
+        data: { id: this.category.id, ...changed, annotations: annotations.map(a => a.data) },
+        sent: () => annotations.forEach(a => a.sent()),
+        saved: () => {
+          this.markSaved(changed);
+          annotations.forEach(a => a.saved());
+        }
       };
-
-      if (refs.hasOwnProperty("annotation")) {
-        refs.annotation.forEach(annotation => {
-          let data = annotation.export(options);
-          if (data) categoryData.annotations.push(data);
-        });
-      }
-
-      return categoryData;
     },
-    signature() {
-      let annotations = this.annotationRefs().map(a => a.signature()).filter(Boolean);
-      return [
-        this.category.id,
-        this.color,
-        JSON.stringify(this.category.keypoint_labels || []),
-        JSON.stringify(this.category.keypoint_edges || []),
-        ...annotations
-      ].join("\n");
+    /** settings another page saved (those changed here and not saved stay) */
+    receive(theirs) {
+      const mine = this.changedSettings();
+      const settings = Object.fromEntries(Object.entries(theirs).filter(([key]) => key !== "id" && !(key in mine)));
+      Object.assign(this.category, settings);
+      this.resetCategorySettings();
+      const now = this.settings();
+      Object.keys(mine).forEach(key => delete now[key]);
+      this.markSaved(now);
     },
 
     addKeypointEdge(edge) {
@@ -567,7 +581,10 @@ export default {
         this.kpApplied = true;
       }
     },
-    color() {
+    color(color) {
+      // taken as it is chosen, like the keypoints (closing the dialog puts
+      // back what the category has)
+      this.category.color = color;
       this.setColor();
     },
     opacity() {
@@ -597,6 +614,9 @@ export default {
       this.setColor();
     },
     category() {
+      // loaded again
+      this.resetCategorySettings();
+      this.markSaved();
       this.initCategory();
     }
   },
@@ -614,13 +634,18 @@ export default {
 
       if (found == -1) {
         if (action == "create") {
-          this.category.annotations.push(annotation);
+          // live: another page is about to draw in it (not to be removed as empty)
+          this.category.annotations.push({ ...annotation, live: true });
         }
       }
     }
   },
   beforeUnmount() {
     closeModalsIn(this.$el);
+  },
+  created() {
+    this.base = null;   // the settings the server has (markSaved)
+    this.markSaved();
   },
   mounted() {
     this.initCategory();

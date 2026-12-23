@@ -308,7 +308,7 @@ def test_a_refused_save_names_the_editor_and_stores_nothing(dataset_directory):
     annotation_id = r.get_json()["id"]
     assert edit_lock.acquire(image_id, "lock_kown")[0]
 
-    body = {"image": {"id": image_id}, "dataset": {}, "categories": [{
+    body = {"image": {"id": image_id, "version": 0}, "dataset": {}, "categories": [{
         "id": category["id"], "name": category["name"],
         "annotations": [{"id": annotation_id, "bbox": [1, 2, 30, 20], "area": 600,
                          "segmentation": [[1, 2, 31, 2, 31, 22, 1, 22]], "metadata": {"note": "mine"}}]}]}
@@ -338,7 +338,7 @@ def test_taking_over_after_the_editor_left_gets_their_saved_work(dataset_directo
     annotation_id = r.get_json()["id"]
 
     def body(note):
-        return {"image": {"id": image_id}, "dataset": {}, "categories": [{
+        return {"image": {"id": image_id, "version": 0}, "dataset": {}, "categories": [{
             "id": category["id"], "name": category["name"],
             "annotations": [{"id": annotation_id, "metadata": {"note": note}}]}]}
 

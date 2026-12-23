@@ -74,7 +74,9 @@
     "reloadFailed": "Could not load the latest annotations. Trying again…",
     "lockChecking": "The connection dropped. Checking who is editing this image; until then nothing can be edited or saved…",
     "reconnectDiscarded": "While the connection was down someone else edited this image (or it could not be told). The latest annotations are being loaded; changes you had not saved before the connection dropped are discarded.",
-    "reconnectTaken": "While the connection was down {user} started editing this image. You are read-only now; changes you had not saved before the connection dropped are discarded."
+    "reconnectTaken": "While the connection was down {user} started editing this image. You are read-only now; changes you had not saved before the connection dropped are discarded.",
+    "outdated": "This image was saved from another page (or tab) in the meantime, and this page has changes that are not saved. They cannot be saved over it: load the latest annotations and make them again.",
+    "outdatedReload": "Load the latest (discard my unsaved changes)"
   },
   "auth": {
     "confirmPassword": "Confirm Password",

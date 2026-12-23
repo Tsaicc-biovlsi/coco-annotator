@@ -232,6 +232,7 @@ import { mapMutations } from "vuex";
 import UndoAction, { restoreAnnotations } from "@/undo";
 
 import Metadata from "@/components/Metadata.vue";
+import { changedParts } from "@/components/annotator/saveRules";
 
 
 const CLICK_THROUGH_TOOLS = ["Rotated BBox", "SAM"];
@@ -336,12 +337,10 @@ export default {
   methods: {
     ...mapMutations(["addUndo"]),
     initAnnotation() {
-      let metaName = this.annotation.metadata.name;
+      let metaName = (this.annotation.metadata || {}).name;
 
-      if (metaName) {
-        this.name = metaName;
-        delete this.annotation.metadata["name"];
-      }
+      this.name = metaName || "";
+      if (metaName) delete this.annotation.metadata["name"];
 
       if (this.compoundPath != null) {
         this.compoundPath.remove();
@@ -375,34 +374,12 @@ export default {
       }
 
       if (this.compoundPath != null) this.compoundPath.remove();
-      if (this.keypoints != null) this.keypoints.remove();
 
       // Create new compoundpath
       this.compoundPath = new paper.CompoundPath();
       // double-click (any tool): the annotator opens the settings
       this.compoundPath.onDoubleClick = () => {};
-      this.keypoints = new Keypoints(this.keypointEdges, this.keypointLabels,
-        this.keypointColors, {
-          annotationId: this.annotation.id,
-          categoryName: this.$parent.category.name,
-        });
-      this.keypoints.radius = this.scale * 6;
-      this.keypoints.lineWidth = this.scale * 2;
-      // "only this category" may already be on for another category
-      this.keypoints.opacity = this.opacity < 0.2 ? 0.2 : 1;
-
-      let keypoints = this.annotation.keypoints;
-      if (keypoints) {
-        for (let i = 0; i < keypoints.length; i += 3) {
-          let x = keypoints[i] - width / 2,
-            y = keypoints[i + 1] - height / 2,
-            v = keypoints[i + 2];
-
-          if (keypoints[i] === 0 && keypoints[i + 1] === 0 && v === 0) continue;
-
-          this.addKeypoint(new paper.Point(x, y), v, i / 3 + 1);
-        }
-      }
+      this.createKeypoints();
 
       if (json != null) {
         // Import data directroy from paperjs object
@@ -440,6 +417,34 @@ export default {
         this.$emit("click", this.index);
       };
     },
+    /** draw the annotation's keypoints (instead of those drawn before) */
+    createKeypoints() {
+      const width = this.annotation.width;
+      const height = this.annotation.height;
+      if (this.keypoints != null) this.keypoints.remove();
+      this.keypoints = new Keypoints(this.keypointEdges, this.keypointLabels,
+        this.keypointColors, {
+          annotationId: this.annotation.id,
+          categoryName: this.$parent.category.name,
+        });
+      this.keypoints.radius = this.scale * 6;
+      this.keypoints.lineWidth = this.scale * 2;
+      // "only this category" may already be on for another category
+      this.keypoints.opacity = this.opacity < 0.2 ? 0.2 : 1;
+
+      let keypoints = this.annotation.keypoints;
+      if (keypoints) {
+        for (let i = 0; i < keypoints.length; i += 3) {
+          let x = keypoints[i] - width / 2,
+            y = keypoints[i + 1] - height / 2,
+            v = keypoints[i + 2];
+
+          if (keypoints[i] === 0 && keypoints[i + 1] === 0 && v === 0) continue;
+
+          this.addKeypoint(new paper.Point(x, y), v, i / 3 + 1);
+        }
+      }
+    },
     /** The drawing tool this annotation was made with */
     matchingTool() {
       const a = this.annotation || {};
@@ -463,6 +468,8 @@ export default {
           this.annotation.height
         );
       }
+      // put back (undo, another category): what was not saved yet still is not
+      if (this.isChanged()) data.unsaved = true;
       return { category: this.$parent.category, data };
     },
     openSettings() {
@@ -691,7 +698,8 @@ export default {
       const next = left.find(l => l > label) ?? left[0];
       if (next == null) {
         this.keypoint.next.label = -1;
-        this.$emit("keypoints-complete");
+        // (not placed here: another page's keypoints being shown)
+        if (!this.receiving) this.$emit("keypoints-complete");
       } else {
         this.keypoint.next.label = String(next);
       }
@@ -847,7 +855,8 @@ export default {
     },
     setCategory(event) {
       const newCategoryName = event.target.value;
-      const annotation = this.annotation;
+      // with what was changed since the last save
+      const annotation = this.isChanged() ? this.snapshot().data : this.annotation;
       const oldCategory = this.$parent.category;
 
       this.$parent.$parent.updateAnnotationCategory(
@@ -861,38 +870,65 @@ export default {
       let noShape = this.compoundPath == null || this.compoundPath.isEmpty();
       return noShape && (this.keypoints == null || this.keypoints.isEmpty());
     },
-    /** Geometry, keypoints and settings, without side effects (for autosave) */
-    signature() {
-      if (this.isBlank()) return "";
-      let keypoints = this.keypoints && !this.keypoints.isEmpty()
-        ? JSON.stringify(this.keypoints.exportJSON(this.keypointLabels, this.annotation.width, this.annotation.height))
-        : "";
-      let metadata = this.$refs.metadata ? JSON.stringify(this.$refs.metadata.export()) : "";
-      return [
-        this.annotation.id,
-        this.compoundPath ? this.compoundPath.pathData : "",
-        keypoints,
-        metadata,
-        this.name,
-        this.color,
-        this.annotation.isbbox,
-        this.annotation.isrbbox
-      ].join("|");
+    /** what is drawn and set, in the parts that change apart (saveRules.js), without side effects */
+    parts() {
+      const drawn = this.keypoints && !this.keypoints.isEmpty();
+      return {
+        shape: [this.compoundPath ? this.compoundPath.pathData : "", !!this.annotation.isbbox, !!this.annotation.isrbbox].join("|"),
+        keypoints: drawn ? JSON.stringify(this.exportKeypoints()) : "",
+        info: JSON.stringify([this.$refs.metadata ? this.$refs.metadata.export() : {}, this.name, this.color])
+      };
     },
+    exportKeypoints() {
+      if (this.keypoints == null || this.keypoints.isEmpty()) return [];
+      return this.keypoints.exportJSON(this.keypointLabels, this.annotation.width, this.annotation.height);
+    },
+    /** just loaded: the server has it like this (unless it was put back with
+     *  changes that were not saved: undo, moved to another category) */
+    startBase() {
+      const unsaved = this.annotation.unsaved;
+      delete this.annotation.unsaved;
+      if (!unsaved) this.markSaved();
+    },
+    /** the server has this annotation as it is now */
+    markSaved(parts = this.parts(), blank = this.isBlank()) {
+      this.base = parts;
+      this.baseBlank = blank;
+    },
+    /**
+     * Whether it was changed on this page and not saved yet. Blank (created,
+     * nothing drawn): not; blank again after having had a shape: yes, except
+     * for an autosave, which never removes an annotation.
+     */
+    isChanged({ auto = false } = {}) {
+      if (this.isBlank()) return !auto && !!this.base && !this.baseBlank;
+      return changedParts(this.base, this.parts()).length > 0;
+    },
+    /** what is not saved yet, to see whether it is still changing ("": nothing) */
+    unsaved(options) {
+      return this.isChanged(options) ? this.annotation.id + JSON.stringify(this.parts()) : "";
+    },
+    /**
+     * What a save sends of it: {data, saved, sent}, saved() to be called once
+     * the server has it (sent(): only its time was taken). null: nothing. An annotation that was not changed on
+     * this page is not sent (only the time spent on it, if any).
+     */
     export(options = {}) {
-      // an autosave must not delete an annotation that was just created and
-      // is still empty (a normal save removes empty annotations)
-      if (options.auto && this.isBlank()) return null;
+      if (this.isBlank()) {
+        // an autosave must not delete an annotation that was just created and
+        // is still empty; a normal save removes empty annotations (not one
+        // another page has just created to draw in)
+        if (!options.auto && !this.annotation.live) this.deleteAnnotation({ undoable: false });
+        return null;
+      }
+      const sessions = [...this.sessions];
+      const sent = () => (this.sessions = this.sessions.filter(s => !sessions.includes(s)));
+      if (!this.isChanged(options)) {
+        return sessions.length ? { data: { id: this.annotation.id, sessions }, saved: sent, sent } : null;
+      }
       if (this.compoundPath == null) this.createCompoundPath();
       let metadata = this.$refs.metadata.export();
       if (this.name.length > 0) metadata.name = this.name;
-      let annotationData = {
-        id: this.annotation.id,
-        isbbox: this.annotation.isbbox,
-        isrbbox: !!this.annotation.isrbbox,
-        color: this.color,
-        metadata: metadata
-      };
 
       this.simplifyPath();
       this.compoundPath.fullySelected = false;
@@ -900,25 +936,79 @@ export default {
         asString: false,
         precision: 1
       });
-
-      if (!this.keypoints.isEmpty()) {
-        annotationData.keypoints = this.keypoints.exportJSON(
-          this.keypointLabels,
-          this.annotation.width,
-          this.annotation.height
-        );
-      }
-
       this.compoundPath.fullySelected = this.isCurrent;
-      if (this.annotation.paper_object !== json) {
-        annotationData.compoundPath = json;
+
+      // (as it is after simplifying)
+      const parts = this.parts();
+      return {
+        data: {
+          id: this.annotation.id,
+          isbbox: !!this.annotation.isbbox,
+          isrbbox: !!this.annotation.isrbbox,
+          color: this.color,
+          metadata,
+          keypoints: this.exportKeypoints(),
+          compoundPath: json,
+          sessions
+        },
+        sent,
+        saved: () => {
+          this.markSaved(parts, false);
+          sent();
+        }
+      };
+    },
+    /**
+     * Show what another page did with this annotation. ``saved``: it is what
+     * the server has now, settings too; else its drawing as it goes on. What
+     * was changed here and is not saved yet stays as it is on the screen.
+     */
+    receive(annotation, saved = false) {
+      const mine = this.isBlank() ? [] : changedParts(this.base, this.parts());
+      const a = this.annotation;
+      this.receiving = true;
+      try {
+        if (annotation.keypoints !== undefined && !mine.includes("keypoints")) a.keypoints = annotation.keypoints;
+        else a.keypoints = this.exportKeypoints();
+        const next = this.keypoint.next.label;
+        const picked = this.currentKeypoint && this.currentKeypoint.indexLabel;
+        if (mine.includes("shape")) {
+          this.createKeypoints();
+        } else {
+          // the kind of shape comes along: a rotated box (or bbox) edited by
+          // someone else must stay one here, or the next edit or save here
+          // would turn it into a polygon
+          a.isbbox = !!annotation.isbbox;
+          a.isrbbox = !!annotation.isrbbox;
+          a.paper_object = annotation.paper_object;
+          a.segmentation = annotation.segmentation;
+          this.createCompoundPath(annotation.paper_object, annotation.segmentation);
+        }
+        // placing keypoints here goes on where it was
+        if (parseInt(next) > 0 && !this.isKeypointLabeled(parseInt(next) - 1)) this.keypoint.next.label = next;
+        this.currentKeypoint = (picked > 0 && this.keypoints._labelled[picked]) || null;
+        this.keypoints.visible = this.isVisible;
+        if (saved && !mine.includes("info")) {
+          const { name, ...metadata } = annotation.metadata || {};
+          a.metadata = metadata;
+          this.$refs.metadata.loadMetadata(metadata);
+          this.name = name || "";
+          this.color = annotation.color || this.color;
+        }
+      } finally {
+        this.receiving = false;
       }
-
-      // Export sessions and reset
-      annotationData.sessions = this.sessions;
-      this.sessions = [];
-
-      return annotationData;
+      this.tagRecomputeCounter++;
+      const now = this.parts();
+      this.sentKeypoints = now.keypoints;
+      mine.forEach(part => (now[part] = this.base ? this.base[part] : null));
+      this.markSaved(now, this.isBlank());
+    },
+    /** keypoints placed or moved since the other pages were last told */
+    sendKeypoints() {
+      const now = JSON.stringify(this.exportKeypoints());
+      if (this.sentKeypoints === undefined) this.sentKeypoints = this.base ? this.base.keypoints || "[]" : "[]";
+      if ((this.sentKeypoints || "[]") !== now) this.emitModify();
     },
     emitModify() {
       this.uuid = Math.random()
@@ -930,6 +1020,8 @@ export default {
         asString: false,
         precision: 1
       });
+      this.annotation.keypoints = this.exportKeypoints();
+      this.sentKeypoints = JSON.stringify(this.annotation.keypoints);
       this.$socket.emit("annotation", {
         uuid: this.uuid,
         action: "modify",
@@ -1023,7 +1115,10 @@ export default {
       this.isEmpty = this.compoundPath.isEmpty() && this.keypoints.isEmpty();
     },
     annotation() {
+      // loaded again: nothing of before stays
+      this.color = this.annotation.color;
       this.initAnnotation();
+      this.$nextTick(this.startBase);
     },
     isCurrent(current, wasCurrent) {
       if (current) {
@@ -1155,16 +1250,7 @@ export default {
       if (annotation.id != this.annotation.id) return;
 
       if (data.action == "modify") {
-        // the kind of shape comes along: a rotated box (or bbox) edited by
-        // someone else must stay one here, or the next edit or save here
-        // would turn it into a polygon
-        this.annotation.isbbox = !!annotation.isbbox;
-        this.annotation.isrbbox = !!annotation.isrbbox;
-        this.annotation.paper_object = annotation.paper_object;
-        this.createCompoundPath(
-          annotation.paper_object,
-          annotation.segmentation
-        );
+        this.receive(annotation);
       }
 
       if (data.action == "delete") {
@@ -1172,8 +1258,14 @@ export default {
       }
     }
   },
+  created() {
+    // what the server has of it (markSaved); not reactive: read every second
+    this.base = null;
+    this.baseBlank = true;
+  },
   mounted() {
     this.initAnnotation();
+    this.startBase();
     onModalHidden(`#keypointSettings${this.annotation.id}`, () => {
       this.currentKeypoint = null;
     });

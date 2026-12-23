@@ -5,7 +5,9 @@ from flask_login import login_required, current_user
 from flask import request
 
 from ..util import query_util, coco_util, profile, thumbnails, activity
-from .. import edit_lock
+from ..util.trash import refresh_image
+from ..sockets import image_saved
+from .. import edit_lock, save_version
 from geometry import polygon_to_rbbox
 
 from config import Config
@@ -26,6 +28,82 @@ def _rounded(values):
     if isinstance(values, float):
         return round(values, 1)
     return values
+
+
+CATEGORY_SETTINGS = ('color', 'keypoint_edges', 'keypoint_labels', 'keypoint_colors', 'supercategories')
+#: what an entry may have without changing the annotation (time spent on it)
+NOT_CONTENT = ('id', 'sessions')
+OLD_PAGE = ('這個頁面是網站更新前開的，請重新整理後再編輯。 / '
+            'This page was opened before the site was updated: please reload it.')
+
+
+def _has_content(annotation):
+    return isinstance(annotation, dict) and any(k not in NOT_CONTENT for k in annotation)
+
+
+def _save_category(db_category, category):
+    """Write the category settings that were sent (only those changed on the
+    page are). Returns what was written. A category may be shared with other
+    datasets: only its creator (or an admin) changes it."""
+    if not current_user.can_edit(db_category):
+        return {}
+    update = {}
+    if category.get('color'):
+        update['color'] = category['color']
+    for key in ('keypoint_edges', 'keypoint_labels', 'keypoint_colors'):
+        if key in category:
+            update[key] = category[key] or []
+    if category.get('supercategories') is not None:
+        parents = db_category.set_parents(category['supercategories'])
+        if parents['supercategories'] != db_category.parents():
+            update.update(parents)
+    if update:
+        db_category.update(**update)
+    return update
+
+
+def _save_sessions(db_annotation, sessions):
+    """The time spent on an annotation, and the tools used."""
+    events, total = [], 0
+    for session in sessions:
+        events.append(SessionEvent(
+            user=current_user.username,
+            created_at=datetime.datetime.fromtimestamp(int(session.get('start')) / 1e3),
+            milliseconds=session.get('milliseconds'),
+            tools_used=session.get('tools')))
+        total += session.get('milliseconds')
+    if events:
+        db_annotation.update(add_to_set__events=events, inc__milliseconds=total)
+
+
+def _save_annotation(db_annotation, annotation):
+    """Write what was sent of an annotation; the rest stays as it is.
+    Returns (id, has a shape, shape changed)."""
+    old_shape = (db_annotation.segmentation or [], db_annotation.keypoints or [])
+    new_segmentation, area = old_shape[0], db_annotation.area or 0
+    update = {f'set__{key}': bool(annotation[key]) for key in ('isbbox', 'isrbbox') if key in annotation}
+    for key in ('metadata', 'color'):
+        if key in annotation:
+            update[f'set__{key}'] = annotation[key]
+    keypoints = old_shape[1]
+    if 'keypoints' in annotation:
+        keypoints = update['set__keypoints'] = annotation['keypoints'] or []
+
+    # Paperjs objects are complex, so they will not always be passed
+    paperjs_object = annotation.get('compoundPath') or []
+    if len(paperjs_object) == 2:
+        # Generate coco formatted segmentation data
+        new_segmentation, area, bbox = coco_util.\
+            paperjs_to_coco(db_annotation.width, db_annotation.height, paperjs_object)
+        isrbbox = bool(annotation.get('isrbbox', db_annotation.isrbbox))
+        rbbox = polygon_to_rbbox(new_segmentation[0]) if isrbbox and len(new_segmentation) == 1 else []
+        update.update(set__segmentation=new_segmentation, set__area=area, set__bbox=bbox,
+                      set__isrbbox=bool(rbbox), set__rbbox=rbbox, set__paper_object=paperjs_object)
+    db_annotation.update(**update)
+
+    changed = (_rounded(new_segmentation), _rounded(keypoints)) != \
+        (_rounded(old_shape[0]), _rounded(old_shape[1]))
+    return db_annotation.id, bool(keypoints) or area > 0, changed
 
 
 @api.route('/data')
@@ -59,6 +137,21 @@ class AnnotatorData(Resource):
             return {'success': False, 'locked_by': lock_holder,
                     'message': f'{lock_holder} is editing this image'}, 409
 
+        # what this save changes (a page sends only that)
+        entries = [c for c in data.get('categories') or [] if isinstance(c, dict)]
+        content = 'metadata' in image or 'labels' in image or any(
+            any(k in c for k in CATEGORY_SETTINGS) or any(_has_content(a) for a in c.get('annotations') or [])
+            for c in entries)
+        version = image_model.version or 0
+        if content:
+            # refused when another page has saved since this one loaded the image
+            version = save_version.claim(image_id, image.get('version'), data.get('page'))
+            if version is None:
+                old_page = image.get('version') is None
+                return {'success': False, 'code': 'version', 'version': save_version.current(image_id),
+                        'message': OLD_PAGE if old_page else
+                        'This image was saved from another page since it was loaded here'}, 409
+
         if isinstance(dataset, dict) and 'annotate_url' in dataset:
             db_dataset.update(annotate_url=dataset.get('annotate_url') or '')
 
@@ -69,131 +162,61 @@ class AnnotatorData(Resource):
 
         current_user.update(preferences=data.get('user', {}))
 
-        annotated = False
-        num_annotations = 0
-        saved = []  # (annotation id, has a shape, shape changed) for the activity log
+        saved = []       # (annotation id, has a shape, shape changed) for the activity log
+        written = []     # annotation ids whose content was written
+        settings = []    # category settings written, for the other pages
         # Iterate every category passed in the data
-        for category in data.get('categories', []):
-            category_id = category.get('id')
-
+        for category in entries:
             # Find corresponding category object in the database
-            db_category = categories.filter(id=category_id).first()
+            db_category = categories.filter(id=category.get('id')).first()
             if db_category is None:
                 continue
 
-            # a category may be shared with other datasets: its colour and
-            # settings are changed only by its creator (or an admin)
-            category_update = {}
-            if current_user.can_edit(db_category):
-                if category.get('color'):
-                    category_update['color'] = category.get('color')
-                category_update['keypoint_edges'] = category.get('keypoint_edges', [])
-                category_update['keypoint_labels'] = category.get('keypoint_labels', [])
-                category_update['keypoint_colors'] = category.get('keypoint_colors', [])
-                if category.get('supercategories') is not None:
-                    parents = db_category.set_parents(category.get('supercategories'))
-                    if parents['supercategories'] != db_category.parents():
-                        category_update.update(parents)
-            
-            if category_update:
-                db_category.update(**category_update)
+            changed = _save_category(db_category, category)
+            if changed:
+                settings.append({'id': db_category.id, **changed})
 
             # Iterate every annotation from the data annotations
-            for annotation in category.get('annotations', []):
-                counted = False
+            for annotation in category.get('annotations') or []:
                 # Find corresponding annotation object in database
-                annotation_id = annotation.get('id')
-                db_annotation = annotations.filter(id=annotation_id).first()
-
+                db_annotation = annotations.filter(id=annotation.get('id')).first()
                 if db_annotation is None:
                     continue
-
-                # Paperjs objects are complex, so they will not always be passed. Therefor we update
-                # the annotation twice, checking if the paperjs exists.
-
-                # Update annotation in database
-                sessions = []
-                total_time = 0
-                for session in annotation.get('sessions', []):
-                    date = datetime.datetime.fromtimestamp(int(session.get('start')) / 1e3)
-                    model = SessionEvent(
-                        user=current_user.username,
-                        created_at=date,
-                        milliseconds=session.get('milliseconds'),
-                        tools_used=session.get('tools')
-                    )
-                    total_time += session.get('milliseconds')
-                    sessions.append(model)
-
-                keypoints = annotation.get('keypoints', [])
-                if keypoints:
-                    counted = True
-                old_shape = (db_annotation.segmentation or [], db_annotation.keypoints or [])
-                new_segmentation = old_shape[0]
-
-                isrbbox = bool(annotation.get('isrbbox', False))
-
-                db_annotation.update(
-                    add_to_set__events=sessions,
-                    inc__milliseconds=total_time,
-                    set__isbbox=annotation.get('isbbox', False),
-                    set__isrbbox=isrbbox,
-                    set__keypoints=keypoints,
-                    set__metadata=annotation.get('metadata'),
-                    set__color=annotation.get('color')
-                )
-
-                paperjs_object = annotation.get('compoundPath', [])
-
-                # Update paperjs if it exists
-                if len(paperjs_object) == 2:
-
-                    width = db_annotation.width
-                    height = db_annotation.height
-
-                    # Generate coco formatted segmentation data
-                    segmentation, area, bbox = coco_util.\
-                        paperjs_to_coco(width, height, paperjs_object)
-
-                    rbbox = []
-                    if isrbbox and len(segmentation) == 1:
-                        rbbox = polygon_to_rbbox(segmentation[0])
-
-                    db_annotation.update(
-                        set__segmentation=segmentation,
-                        set__area=area,
-                        set__isbbox=annotation.get('isbbox', False),
-                        set__isrbbox=isrbbox and bool(rbbox),
-                        set__rbbox=rbbox,
-                        set__bbox=bbox,
-                        set__paper_object=paperjs_object,
-                    )
-
-                    new_segmentation = segmentation
-                    if area > 0:
-                        counted = True
-
-                if counted:
-                    num_annotations += 1
-                changed = (_rounded(new_segmentation), _rounded(keypoints)) != \
-                    (_rounded(old_shape[0]), _rounded(old_shape[1]))
-                saved.append((db_annotation.id, counted, changed))
+                _save_sessions(db_annotation, annotation.get('sessions') or [])
+                if _has_content(annotation):
+                    saved.append(_save_annotation(db_annotation, annotation))
+                    written.append(db_annotation.id)
 
         activity.annotations_saved(current_user, image_model, saved)
 
-        image_model.update(
-            set__metadata=image.get('metadata', {}),
-            set__annotated=(num_annotations > 0),
-            set__category_ids=image.get('category_ids', []),
-            set__regenerate_thumbnail=True,
-            set__num_annotations=num_annotations
-        )
+        update = {}
+        if 'metadata' in image:
+            update['set__metadata'] = image.get('metadata') or {}
+        if 'labels' in image:
+            own = AnnotationModel.objects(image_id=image_id, deleted=False).distinct('category_id')
+            allowed = set(db_dataset.categories or []) - set(own)
+            update['set__label_ids'] = sorted({c for c in image.get('labels') or [] if c in allowed})
+        if content:
+            update['set__regenerate_thumbnail'] = True
+        if update:
+            image_model.update(**update)
+        # how many annotations and which categories: from the database, never
+        # from what a page happened to send
+        refresh_image(image_id, thumbnail=False)
 
-        thumbnails.generate_thumbnail(image_model)
+        if content:
+            thumbnails.generate_thumbnail(image_model)
+            image_saved(image_id, {
+                'version': version, 'page': str(data.get('page') or '')[:64],
+                'annotations': [query_util.fix_ids(a) for a in AnnotationModel.objects(
+                    id__in=written, deleted=False).exclude('events')],
+                'categories': settings,
+                **({'metadata': update['set__metadata']} if 'set__metadata' in update else {}),
+            })
         # still being worked on: the edit lock does not go stale while saving goes on
         edit_lock.touch(image_id, current_user.username)
 
-        return {"success": True}
+        return {"success": True, "version": version}
 
 
 @api.route('/data/<int:image_id>')

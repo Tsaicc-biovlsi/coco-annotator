@@ -12,7 +12,7 @@ from flask_socketio import (
 from flask_login import current_user
 
 from database import ImageModel, AnnotationModel, SessionEvent, DatasetModel
-from . import edit_lock
+from . import edit_lock, save_version
 from config import Config
 
 import logging
@@ -97,6 +97,12 @@ def annotation(data):
     emit('annotation', data, room=image_id, include_self=False)
 
 
+def image_saved(image_id, payload):
+    """Tell every page that has the image open what a save wrote (the page
+    that saved too: it knows itself by ``page``)."""
+    socketio.emit('image_saved', {'image_id': image_id, **payload}, room=image_id)
+
+
 def dataset_room(dataset_id):
     return f"dataset:{dataset_id}"
 
@@ -154,7 +160,7 @@ def edit_lock_touch(data):
         if before != lock_holder:
             _emit_lock(image_id)   # (it was free: the others learn it is taken)
     return {'image_id': image_id, 'holder': lock_holder, 'you': acquired, 'can_force': _can_force(image),
-            'gen': edit_lock.generation(image_id)}
+            'gen': edit_lock.generation(image_id), **save_version.state(image_id)}
 
 
 def _held_image():
@@ -271,6 +277,8 @@ def annotating(data):
             payload = _emit_lock(image_id)
             payload['you'] = acquired
             payload['can_force'] = _can_force(image)
+            # a page that missed a save (its connection was down) sees it here
+            payload.update(save_version.state(image_id))
             if previous != image_id:
                 logger.info(f'{current_user.username} has started annotating image {image_id}')
                 session['annotating'] = image_id
@@ -279,7 +287,8 @@ def annotating(data):
                 _presence(image_id, image.dataset_id, True)
             return payload
         return {'image_id': image_id, 'holder': edit_lock.holder(image_id),
-                'you': False, 'can_force': False, 'gen': edit_lock.generation(image_id)}
+                'you': False, 'can_force': False, 'gen': edit_lock.generation(image_id),
+                **save_version.state(image_id)}
     else:
         # idle (no input for a while, tab hidden): the time stops, but the
         # page keeps getting the image's live updates. A tab that was only

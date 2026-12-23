@@ -80,6 +80,11 @@ class ImageModel(DynamicDocument):
     edit_lock_last = StringField(default='')
     edit_lock_gen = IntField(default=0)
     num_annotations = IntField(default=0)
+    # up by one with every save, and the page that saved last (webserver/save_version.py)
+    version = IntField(default=0)
+    version_page = StringField(default='')
+    # categories ticked in the annotator's label mode (part of category_ids too)
+    label_ids = ListField(IntField(), default=[])
     
     thumbnail_url = StringField()
     image_url = StringField()

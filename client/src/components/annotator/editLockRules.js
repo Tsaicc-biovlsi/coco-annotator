@@ -48,10 +48,12 @@ export function saveRefusedBy(error) {
  * the edit lock), you (it is ours), free (the editor we watched has left),
  * stale (someone else has had it since this page loaded the annotations),
  * reloading (loading them again), checking (the connection dropped and who
- * has the lock now is not known yet), canEdit (may edit the dataset at all).
+ * has the lock now is not known yet), outdated (another page has saved the
+ * image while this one had changes of its own), canEdit (may edit the
+ * dataset at all).
  */
 export function editingBlocked(lock) {
-  if (lock.checking || lock.reloading || lock.stale || lock.free) return true;
+  if (lock.checking || lock.reloading || lock.stale || lock.outdated || lock.free) return true;
   if (lock.holder && !lock.you) return true;
   // may edit but does not have the lock (given up when idle, not yet back)
   return !!lock.canEdit && !lock.you;
@@ -62,7 +64,7 @@ export function editingBlocked(lock) {
  * shows may be older than what they saved.
  */
 export function savingBlocked(lock) {
-  if (lock.checking || lock.reloading || lock.stale || lock.free) return true;
+  if (lock.checking || lock.reloading || lock.stale || lock.outdated || lock.free) return true;
   return !!lock.holder && !lock.you;
 }
 

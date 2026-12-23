@@ -102,13 +102,15 @@ export default {
     createMetadata() {
       this.metadataList.push({ key: "", value: "" });
     },
-    loadMetadata() {
-      if (this.metadata != null) {
-        for (var key in this.metadata) {
-          if (!this.metadata.hasOwnProperty(key)) continue;
+    loadMetadata(metadata = this.metadata) {
+      // (loaded again: instead of what was listed, not after it)
+      this.metadataList = [];
+      if (metadata != null) {
+        for (var key in metadata) {
+          if (!metadata.hasOwnProperty(key)) continue;
           if (key === this.exclude) continue;
 
-          let value = this.metadata[key];
+          let value = metadata[key];
 
           if (value == null) value = "";
           else value = value.toString();

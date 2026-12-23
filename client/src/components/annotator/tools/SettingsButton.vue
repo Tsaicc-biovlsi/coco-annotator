@@ -112,6 +112,9 @@ export default {
     };
   },
   methods: {
+    loadMetadata(metadata) {
+      this.$refs.metadata.loadMetadata(metadata);
+    },
     exportMetadata() {
       return this.$refs.metadata.export();
     },

@@ -217,7 +217,8 @@
               <i class="fa fa-folder-open-o" /> {{ groupTitle(index) ? pathLabel(groupTitle(index)) : $t('parents.none') }}
             </div>
             <CLabel
-              v-model:categoryIds="image.categoryIds"
+              :category-ids="image.categoryIds"
+              @update:category-ids="tickCategories"
               :category="category"
               :search="search"
             />
@@ -335,6 +336,12 @@
     <div v-if="lockChecking" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
       <span><i class="fa fa-plug" /> {{ $t('annotator.lockChecking') }}</span>
     </div>
+    <div v-else-if="outdated" class="fixed-bottom alert alert-danger edit-lock-banner" role="alert">
+      <span><i class="fa fa-exclamation-triangle" /> {{ $t('annotator.outdated') }}</span>
+      <button type="button" class="btn btn-sm btn-danger ms-3" @click="reloadForLock">
+        {{ $t('annotator.outdatedReload') }}
+      </button>
+    </div>
     <div v-else-if="lockStale && editLock.you" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
       <span><i class="fa fa-refresh fa-spin" /> {{ $t('annotator.lockReloading') }}</span>
     </div>
@@ -397,6 +404,7 @@ import {
   heartbeatDue, idleStep, saveRefusedBy, editingBlocked, savingBlocked, panelInputBlocked, BLOCKED_INPUT_EVENTS,
   lockHandover
 } from "@/components/annotator/editLockRules";
+import { savedStep, outdatedBy } from "@/components/annotator/saveRules";
 import { editGuard } from "@/components/annotator/editGuard";
 
 import FileTitle from "@/components/annotator/FileTitle.vue";
@@ -555,7 +563,9 @@ export default {
         filename: "",
         categoryIds: [],
         imageClass: null,
-        data: null
+        data: null,
+        // of the annotations shown here: up by one with each save, by any page
+        version: null
       },
       text: {
         topLeft: null,
@@ -577,8 +587,8 @@ export default {
       chord: { active: false, prevTool: null, first: null },
       dblPress: null,
       autosave: {
-        saved: null, // signature of the last saved state (null: not loaded yet)
-        pending: null,
+        ready: false, // the annotations are loaded: what changes from here on is the user's
+        pending: null, // what is not saved yet, as last looked at
         since: 0,
         saving: false,
         prefs: null,
@@ -595,6 +605,9 @@ export default {
       // editing (lockReloading: that load is running)
       lockStale: false,
       lockReloading: false,
+      // saved from another page while this one has changes of its own that are
+      // not saved: they cannot be any more, it must be loaded again
+      outdated: false,
       pinching: {
         old_zoom: 1
       }
@@ -614,11 +627,33 @@ export default {
     categoryRefs() {
       return [...(this.$refs.category || [])].sort((a, b) => a.index - b.index);
     },
-    /** Everything that a save would write, without side effects */
-    changeSignature() {
-      let parts = this.categoryRefs().map(c => c.signature());
-      if (this.$refs.settings) parts.push(JSON.stringify(this.$refs.settings.exportMetadata()));
-      return parts.join("\n#\n");
+    /**
+     * What this page changed and has not saved yet, without side effects
+     * ("" when nothing): to tell whether to save, and whether it is still
+     * changing. What came from another page is not part of it.
+     */
+    unsaved(options) {
+      if (!this.autosave.ready) return "";
+      const parts = this.categoryRefs().map(c => c.unsaved(options));
+      const image = this.imageChanges();
+      if (Object.keys(image).length) parts.push(JSON.stringify(image));
+      return parts.filter(Boolean).join("\n");
+    },
+    /** the image's own settings changed here: metadata, label mode's ticks, the dataset's annotate URL */
+    imageChanges() {
+      const changed = {};
+      const base = this.savedImage;
+      if (!base || !this.$refs.settings) return changed;
+      const metadata = this.$refs.settings.exportMetadata();
+      if (JSON.stringify(metadata) !== base.metadata) changed.metadata = metadata;
+      if (this.ticked) changed.labels = [...this.ticked];
+      if ((this.dataset.annotate_url || "") !== base.annotateUrl) changed.annotateUrl = this.dataset.annotate_url || "";
+      return changed;
+    },
+    /** label mode: the categories ticked for the image as a whole */
+    tickCategories(ids) {
+      this.image.categoryIds = ids;
+      this.ticked = [...ids];
     },
     /** Tool settings and zoom, saved with the annotations */
     prefsSignature() {
@@ -630,29 +665,36 @@ export default {
         return null;
       }
     },
-    isDirty() {
-      return this.autosave.saved !== null && this.changeSignature() !== this.autosave.saved;
+    isDirty(options) {
+      return this.unsaved(options) !== "";
     },
     /**
      * Runs every second: saves once the annotations changed and then stayed
      * the same for a moment (so not in the middle of a drag).
      */
     autosaveTick() {
-      if (this.saveBlocked) return;
       const a = this.autosave;
-      if (!this.doneLoading || a.saving || this.image.id == null) return;
-      const signature = this.changeSignature();
-      if (a.saved === null) {
-        a.saved = signature; // baseline right after loading
+      if (this.doneLoading && this.image.id != null && !a.ready) {
+        // right after loading: the server has it all
+        this.savedImage = {
+          metadata: JSON.stringify(this.$refs.settings.exportMetadata()),
+          annotateUrl: this.dataset.annotate_url || ""
+        };
+        this.ticked = null;
+        a.ready = true;
         a.prefs = this.prefsSignature();
         return;
       }
-      if (signature === a.saved) {
+      if (this.saveBlocked || !this.doneLoading || a.saving || this.image.id == null) return;
+      // the other pages follow the keypoints too, not only the shapes
+      this.categoryRefs().forEach(c => c.annotationRefs().forEach(x => x.sendKeypoints()));
+      const unsaved = this.unsaved({ auto: true });
+      if (!unsaved) {
         a.pending = null;
         return;
       }
-      if (signature !== a.pending) {
-        a.pending = signature;
+      if (unsaved !== a.pending) {
+        a.pending = unsaved;
         a.since = Date.now();
         return;
       }
@@ -729,10 +771,15 @@ export default {
     },
     onPageHide(event) {
       // leaving or hiding the tab: save what has not been saved yet
-      if (this.saveBlocked || this.autosave.saving || !this.isDirty()) return;
+      if (this.saveBlocked || this.autosave.saving) return;
       if (document.visibilityState === "hidden" || event.type === "beforeunload") {
-        const data = this.buildSaveData({ auto: true });
-        this.autosave.saved = this.changeSignature();
+        const unsaved = this.unsaved({ auto: true });
+        if (!unsaved || unsaved === this.sentHidden) return;
+        // no answer is read, so this does not count as saved: when the page is
+        // seen again it is saved once more (the server knows this page)
+        this.sentHidden = unsaved;
+        const { data, sent } = this.buildSaveData({ auto: true });
+        sent();
         const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
         if (!(navigator.sendBeacon && navigator.sendBeacon("/api/annotator/data", blob))) {
           axios.post("/api/annotator/data", JSON.stringify(data));
@@ -745,7 +792,7 @@ export default {
      */
     saveIfChanged(callback, options = {}) {
       const a = this.autosave;
-      if (!a.saving && a.saved !== null && !this.isDirty() && this.prefsSignature() === a.prefs) {
+      if (!a.saving && a.ready && !this.isDirty() && this.prefsSignature() === a.prefs) {
         if (callback != null) callback();
         return Promise.resolve(true);
       }
@@ -767,16 +814,15 @@ export default {
       let process = options.auto ? "Autosaving" : "Saving";
       this.addProcess(process);
       this.autosave.saving = true;
-      let data = this.buildSaveData(options);
-      // what is being saved now (export may have simplified the shapes)
-      let signature = this.changeSignature();
+      const { data, saved } = this.buildSaveData(options);
       let prefs = this.prefsSignature();
 
       return axios
         .post("/api/annotator/data", JSON.stringify(data))
         .then(
-          () => {
-            this.autosave.saved = signature;
+          response => {
+            saved();
+            this.sawVersion(response.data.version, this.pageId);
             this.autosave.prefs = prefs;
             this.saveErrorAt = 0;
             // (an error in the callback is not a failed save)
@@ -796,6 +842,17 @@ export default {
               if (options.onError) options.onError(error);
               return false;
             }
+            // another page has saved since this one loaded the image
+            const theirs = outdatedBy(error);
+            if (theirs !== null) {
+              // what it wrote is usually on its way here: then ours goes on top
+              return this.catchUp(options.again ? null : theirs).then(caught => {
+                if (caught) return this.save(callback, { ...options, again: true });
+                this.outOfDate();
+                if (options.onError) options.onError(error);
+                return false;
+              });
+            }
             // autosave retries by itself: say so at most once a minute
             if (!options.auto || Date.now() - (this.saveErrorAt || 0) > 60000) {
               const message = (error.response && error.response.data && error.response.data.message) || String(error);
@@ -811,10 +868,18 @@ export default {
           this.removeProcess(process);
         });
     },
+    /**
+     * What a save sends: only what was changed on this page. {data, saved}:
+     * saved() is called once the server has it (sent() when no answer will
+     * tell: the time spent is then not sent again).
+     */
     buildSaveData(options = {}) {
-      let refs = this.$refs;
-
-      let data = {
+      const image = this.imageChanges();
+      const { annotateUrl, ...imageData } = image;
+      const categories = this.categoryRefs().map(c => c.export(options)).filter(Boolean);
+      const ticked = this.ticked;
+      const data = {
+        page: this.pageId,
         mode: this.mode,
         user: {
           bbox: this.$refs.bbox.export(),
@@ -827,41 +892,103 @@ export default {
           select: this.$refs.select.export(),
           settings: this.$refs.settings.export()
         },
-        dataset: this.dataset,
-        image: {
-          id: this.image.id,
-          metadata: this.$refs.settings.exportMetadata(),
-          settings: {
-            selectedLayers: this.current
-          },
-          category_ids: []
-        },
-        settings: {
-          activeTool: this.activeTool,
-          zoom: this.zoom,
-          tools: {}
-        },
-        categories: []
+        dataset: annotateUrl === undefined ? {} : { annotate_url: annotateUrl },
+        image: { id: this.image.id, version: this.image.version, ...imageData },
+        categories: categories.map(c => c.data)
       };
-
-      if (refs.category != null && this.mode === "segment") {
-        refs = { category: this.categoryRefs() };
-        this.image.categoryIds = [];
-        refs.category.forEach(category => {
-          let categoryData = category.export(options);
-          data.categories.push(categoryData);
-
-          if (categoryData.annotations.length > 0) {
-            let categoryIds = this.image.categoryIds;
-            if (categoryIds.indexOf(categoryData.id) === -1) {
-              categoryIds.push(categoryData.id);
-            }
-          }
-        });
+      return {
+        data,
+        sent: () => categories.forEach(c => c.sent()),
+        saved: () => {
+          categories.forEach(c => c.saved());
+          if (image.metadata !== undefined) this.savedImage.metadata = JSON.stringify(image.metadata);
+          if (annotateUrl !== undefined) this.savedImage.annotateUrl = annotateUrl;
+          if (this.ticked === ticked) this.ticked = null;
+        }
+      };
+    },
+    /**
+     * The image is at this version on the server. page: the page that saved
+     * it, if known. When it is a newer one than shown here and what was saved
+     * does not arrive in a moment, this page is out of date.
+     */
+    sawVersion(version, page) {
+      if (version == null || this.image.version == null) return;
+      if (page && page === this.pageId) this.image.version = Math.max(this.image.version, version);
+      this.newestVersion = Math.max(this.newestVersion || 0, version);
+      clearTimeout(this.versionTimer);
+      if (this.newestVersion > this.image.version) this.versionTimer = setTimeout(this.checkVersion, 2000);
+    },
+    checkVersion() {
+      if (!(this.newestVersion > this.image.version) || this.outdated) return;
+      if (this.autosave.saving || this.loading.data) {
+        clearTimeout(this.versionTimer);
+        this.versionTimer = setTimeout(this.checkVersion, 1000);
+        return;
       }
-
-      data.image.category_ids = this.image.categoryIds;
-      return data;
+      this.outOfDate();
+    },
+    /** wait a moment for what another page saved (up to that version); true once it is shown */
+    async catchUp(version) {
+      if (version === null) return false;
+      for (let i = 0; i < 20; i++) {
+        if (this.outdated) return false;
+        if (this.image.version >= version) return true;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return false;
+    },
+    /**
+     * This page's copy is out of date. Nothing unsaved here: it is loaded
+     * again without a word. Else that is said, and the user loads it again
+     * (their changes cannot be saved any more).
+     */
+    outOfDate() {
+      if (this.isDirty() && !this.lockStale) {
+        this.outdated = true;
+        return;
+      }
+      this.lockStale = true;
+      this.reloadForLock();
+    },
+    /** another page saved this image: show what it wrote */
+    receiveSave(data) {
+      if (data.image_id !== this.image.id) return;
+      // (being loaded, or about to be: compared with the version then loaded)
+      if (this.loading.data || !this.autosave.ready || this.lockReloading || this.outdated) {
+        return this.sawVersion(data.version, data.page);
+      }
+      const categories = this.categoryRefs();
+      const shown = new Map();
+      categories.forEach(c => c.annotationRefs().forEach(a => shown.set(a.annotation.id, { a, category: c })));
+      const own = data.page === this.pageId;
+      const clash = !own && data.annotations.some(x => shown.has(x.id) && shown.get(x.id).a.isChanged());
+      const step = savedStep({ mine: this.image.version, theirs: data.version, own, clash });
+      if (step === null) return;
+      if (step === "outdated") {
+        this.newestVersion = Math.max(this.newestVersion || 0, data.version);
+        return this.outOfDate();
+      }
+      if (step === "apply") {
+        (data.categories || []).forEach(settings => {
+          const category = categories.find(c => c.category.id === settings.id);
+          if (category) category.receive(settings);
+        });
+        data.annotations.forEach(x => {
+          const known = shown.get(x.id);
+          const target = categories.find(c => c.category.id === x.category_id);
+          if (known && known.category === target) return known.a.receive(x, true);
+          // moved to another category there, or one this page did not have yet
+          if (known) known.category.category.annotations = known.category.category.annotations.filter(y => y.id !== x.id);
+          if (target) target.category.annotations.push(x);
+        });
+        if (data.metadata && this.imageChanges().metadata === undefined) {
+          this.image.metadata = data.metadata;
+          this.$refs.settings.loadMetadata(data.metadata);
+          this.savedImage.metadata = JSON.stringify(this.$refs.settings.exportMetadata());
+        }
+      }
+      this.image.version = Math.max(this.image.version, data.version);
     },
     onpinchstart(e) {
       e.preventDefault();
@@ -1264,8 +1391,12 @@ export default {
           let data = response.data;
 
           this.loading.data = false;
-          this.autosave.saved = null;
+          this.autosave.ready = false;
+          this.savedImage = null;
+          this.ticked = null;
           this.autosave.pending = null;
+          this.outdated = false;
+          this.image.version = data.image.version || 0;
           // Set image data
           this.image.metadata = data.image.metadata || {};
           this.image.filename = data.image.file_name;
@@ -1306,6 +1437,8 @@ export default {
           });
 
           if (callback != null) callback();
+          // saved elsewhere while it was being loaded?
+          this.sawVersion(this.newestVersion);
         })
         .catch(() => {
           if (options.onError) {
@@ -1864,7 +1997,6 @@ export default {
             c.showAnnotations = false;
             c.isVisible = false;
           });
-          this.image.categoryIds = [];
           this.$toastr.success(this.$t("annotator.cleared", { n: total }));
         })
         .catch(error => {
@@ -1932,6 +2064,11 @@ export default {
         clearTimeout(this.lockRecheckTimer);
       }
       if (handover) this.lockStale = true;
+      if (payload.version != null) {
+        this.sawVersion(payload.version, payload.version_page);
+        // what was saved while the connection was down does not arrive any more
+        if (recheck && answer && !this.lockStale && !this.readonlyLock) this.checkVersion();
+      }
       if (recheck && (handover || (wasMine && this.readonlyLock))) {
         // back from a dropped connection to a lock that changed hands
         this.$toastr.warning(this.readonlyLock
@@ -1965,7 +2102,8 @@ export default {
       this.getData(
         () => {
           this.lockReloading = false;
-          if (this.editLock.you) this.lockStale = false;
+          // (while someone else edits it goes on getting out of date)
+          if (!this.readonlyLock) this.lockStale = false;
         },
         {
           onError: () => {
@@ -2064,6 +2202,12 @@ export default {
     }
   },
   watch: {
+    mode(mode) {
+      // label mode shows the categories of what is drawn, and those ticked before
+      if (mode !== "label") return;
+      const drawn = this.categoryRefs().filter(c => c.annotationRefs().some(a => !a.isBlank())).map(c => c.category.id);
+      this.image.categoryIds = [...new Set([...drawn, ...this.image.categoryIds])];
+    },
     editBlocked: {
       immediate: true,
       handler(blocked) {
@@ -2164,6 +2308,7 @@ export default {
         stale: this.lockStale,
         reloading: this.lockReloading,
         checking: this.lockChecking,
+        outdated: this.outdated,
         // someone who may only look at the dataset never has the lock
         canEdit: !(this.permissions.dataset && this.permissions.dataset.edit === false)
       };
@@ -2186,7 +2331,7 @@ export default {
     },
     saveStatusText() {
       if (this.autosave.saving) return this.$t("annotator.saving");
-      if (this.autosave.saved === null) return this.$t("annotator.loading");
+      if (!this.autosave.ready) return this.$t("annotator.loading");
       if (this.autosave.pending !== null) return this.$t("annotator.unsavedChanges");
       return this.$t("annotator.saved");
     },
@@ -2290,6 +2435,9 @@ export default {
     edit_lock(data) {
       this.applyEditLock(data);
     },
+    image_saved(data) {
+      this.receiveSave(data);
+    },
     annotating(data) {
       if (data.image_id !== this.image.id) return;
 
@@ -2365,6 +2513,7 @@ export default {
     if (this.$refs.frame) this.$refs.frame.removeEventListener("touchstart", this.onBlockedTouch, { capture: true });
     clearTimeout(this.lockReloadRetry);
     clearTimeout(this.lockRecheckTimer);
+    clearTimeout(this.versionTimer);
     editGuard.blocked = false;
     this.stopIdleWatch();
     if (this.hammer) this.hammer.destroy();
@@ -2386,6 +2535,11 @@ export default {
     this.paper = new paper.PaperScope();
 
     this.image.id = parseInt(this.identifier);
+    // not reactive: this page's name for the server (which page saved), what
+    // was saved of the image's own settings, label mode's ticks not saved yet
+    this.pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    this.savedImage = null;
+    this.ticked = null;
     this.image.url = "/api/image/" + this.image.id;
   }
 };

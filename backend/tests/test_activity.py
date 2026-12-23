@@ -47,7 +47,7 @@ def _save(c, image_id, cat, ann_id, polygon):
     data = c.get(f"/api/annotator/data/{image_id}").get_json()
     payload = {
         "user": {}, "dataset": data["dataset"],
-        "image": {"id": image_id, "metadata": {}, "category_ids": [cat]},
+        "image": {"id": image_id, "version": data["image"]["version"], "metadata": {}},
         "categories": [{"id": cat, "color": "#ff0000", "annotations": [{
             "id": ann_id, "isbbox": True, "color": "#ff0000", "metadata": {},
             "compoundPath": _compound(polygon, 200, 100), "sessions": []}]}],

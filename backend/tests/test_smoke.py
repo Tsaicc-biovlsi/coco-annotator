@@ -62,7 +62,7 @@ def test_annotate_rotated_box_and_export(world):
         "mode": "segment",
         "user": {},
         "dataset": data["dataset"],
-        "image": {"id": image["id"], "metadata": {}, "category_ids": [ship]},
+        "image": {"id": image["id"], "version": data["image"]["version"], "metadata": {}},
         "categories": [{
             "id": ship,
             "color": "#ff0000",

@@ -55,18 +55,21 @@ def soft_delete(target, user=None, batch=None, log=True):
     return batch
 
 
-def refresh_image(image_id):
-    """Recount an image's annotations and categories after a delete / restore."""
+def refresh_image(image_id, thumbnail=True):
+    """Recount an image's annotations and categories from the database, after
+    a save, a delete or a restore."""
     annotations = AnnotationModel.objects(
         Q(image_id=image_id) & Q(deleted=False) & (Q(area__gt=0) | Q(keypoints__0__exists=True))
     ).only('category_id')
-    category_ids = sorted({a.category_id for a in annotations})
     count = len(annotations)
     image = ImageModel.objects(id=image_id).first()
     if image is None:
         return
+    category_ids = sorted({a.category_id for a in annotations} | set(image.label_ids or []))
     annotated = count > 0 or getattr(image, 'image_class', None) is not None
     image.update(set__num_annotations=count, set__category_ids=category_ids, set__annotated=annotated)
+    if not thumbnail:
+        return
     try:
         image.flag_thumbnail()
     except Exception:  # pragma: no cover - thumbnails are best effort

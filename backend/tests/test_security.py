@@ -289,11 +289,11 @@ def test_second_round(dataset_directory):
     member = _login("sec_r2mem")
     DatasetModel.objects(id=ds).update(push__users="sec_r2mem")
     before = CategoryModel.objects(id=cat).first().color
-    r = member.post("/api/annotator/data", json={"image": {"id": img}, "dataset": {},
+    r = member.post("/api/annotator/data", json={"image": {"id": img, "version": 0}, "dataset": {},
                                                   "categories": [{"id": cat, "color": "#123456", "annotations": []}]})
     assert r.status_code == 200
     assert CategoryModel.objects(id=cat).first().color == before
-    owner.post("/api/annotator/data", json={"image": {"id": img}, "dataset": {},
+    owner.post("/api/annotator/data", json={"image": {"id": img, "version": 1}, "dataset": {},
                                             "categories": [{"id": cat, "color": "#123456", "annotations": []}]})
     assert CategoryModel.objects(id=cat).first().color == "#123456"
 
