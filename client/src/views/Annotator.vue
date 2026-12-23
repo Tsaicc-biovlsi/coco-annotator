@@ -382,7 +382,7 @@ import Hammer from "hammerjs";
 
 import toastrs from "@/mixins/toastrs";
 import shortcuts from "@/mixins/shortcuts";
-import { heartbeatDue } from "@/components/annotator/editLockRules";
+import { heartbeatDue, idleStep } from "@/components/annotator/editLockRules";
 
 import FileTitle from "@/components/annotator/FileTitle.vue";
 import ReviewBar from "@/components/annotator/ReviewBar.vue";
@@ -642,30 +642,39 @@ export default {
      * The time spent on an image counts only while someone is working: no
      * input for a few minutes, or the tab hidden, pauses it (and the
      * "annotating" mark others see) until the next mouse / key input.
+     * The edit lock goes only with real idleness: a tab that is merely
+     * hidden keeps it until there has been no input for the idle time.
      */
     startIdleWatch() {
-      const IDLE_MS = 3 * 60 * 1000;
-      const idle = (this.idleWatch = { last: Date.now(), paused: false, beat: Date.now() });
-      // idleMs: the time since the last input, not counted (gone idle); a
-      // hidden tab stops the clock when it is hidden
-      const pause = (idleMs = 0) => {
-        if (idle.paused || this.image.id == null) return;
-        idle.paused = true;
-        this.$socket.emit("annotating", { image_id: this.image.id, active: false, idle: true, idle_ms: Math.round(idleMs) });
+      const idle = (this.idleWatch = { last: Date.now(), paused: false, lockKept: false, beat: Date.now() });
+      // what idleStep says to do; the time since the last input is not
+      // counted when gone idle, a hidden tab stops the clock when hidden
+      const step = () => {
+        if (this.image.id == null) return;
+        const quiet = Date.now() - idle.last;
+        const todo = idleStep({ hidden: document.hidden, quietMs: quiet, paused: idle.paused, lockKept: idle.lockKept });
+        if (todo === "stop" || todo === "stop-keep") {
+          idle.paused = true;
+          idle.lockKept = todo === "stop-keep";
+          this.$socket.emit("annotating", { image_id: this.image.id, active: false, idle: true,
+            idle_ms: todo === "stop" && !document.hidden ? Math.round(quiet) : 0, keep_lock: idle.lockKept });
+        } else if (todo === "release") {
+          idle.lockKept = false;
+          this.$socket.emit("edit_lock_release", { image_id: this.image.id });
+        } else {
+          this.lockHeartbeat(idle);
+        }
       };
       idle.activity = () => {
         idle.last = Date.now();
         if (idle.paused && !document.hidden) {
           idle.paused = false;
+          idle.lockKept = false;
           this.requestEditLock();
         }
       };
-      idle.visibility = () => (document.hidden ? pause() : idle.activity());
-      idle.timer = setInterval(() => {
-        if (document.hidden) pause();
-        else if (Date.now() - idle.last > IDLE_MS) pause(Date.now() - idle.last);
-        else this.lockHeartbeat(idle);
-      }, 15000);
+      idle.visibility = () => (document.hidden ? step() : idle.activity());
+      idle.timer = setInterval(step, 15000);
       ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach(name =>
         window.addEventListener(name, idle.activity, { passive: true, capture: true }));
       document.addEventListener("visibilitychange", idle.visibility);

@@ -155,10 +155,29 @@ def edit_lock_touch(data):
     return {'image_id': image_id, 'holder': lock_holder, 'you': acquired, 'can_force': _can_force(image)}
 
 
-def _stop_annotating(image_id, idle_seconds=0):
+def _held_image():
+    """The image this page (socket) holds the edit lock of, if any."""
+    held = LOCK_SESSIONS.get(request.sid)
+    return held[1] if held else None
+
+
+@socketio.on('edit_lock_release')
+@authenticated_only
+def edit_lock_release(data):
+    """The page gives its edit lock up without leaving the image: its tab
+    was hidden (the lock stays then, the time already stopped) and has now
+    been without input for the idle time."""
+    image_id = _int(data.get('image_id')) if isinstance(data, dict) else None
+    if image_id is not None and _held_image() == image_id:
+        _release_lock(image_id)
+    return {'image_id': image_id, 'holder': edit_lock.holder(image_id)} if image_id is not None else None
+
+
+def _stop_annotating(image_id, idle_seconds=0, keep_lock=False):
     """Close the annotating session on an image (time log, presence).
     ``idle_seconds``: how long before now the person last did something
-    (gone idle): that part is not counted."""
+    (gone idle): that part is not counted. ``keep_lock``: the edit lock
+    stays (the tab was only hidden; see edit_lock_release)."""
     image = ImageModel.objects(id=image_id).first()
     if image is None:
         return
@@ -167,7 +186,8 @@ def _stop_annotating(image_id, idle_seconds=0):
     image.add_event(SessionEvent.create(start, current_user, end=end))
     image.update(pull__annotating=current_user.username)
     _presence(image_id, image.dataset_id, False)
-    _release_lock(image_id)
+    if not keep_lock:
+        _release_lock(image_id)
 
 
 @socketio.on('watch_dataset')
@@ -236,6 +256,9 @@ def annotating(data):
             leave_room(previous)
             _stop_annotating(previous)
             session['annotating'] = None
+        held = _held_image()
+        if held is not None and held != image_id:
+            _release_lock(held)   # kept while the tab was hidden; the page moved on
         join_room(image_id)
         if editing:
             force = bool(data.get('force')) and _can_force(image)
@@ -257,14 +280,20 @@ def annotating(data):
                 'you': False, 'can_force': False}
     else:
         # idle (no input for a while, tab hidden): the time stops, but the
-        # page keeps getting the image's live updates
-        if not data.get('idle'):
+        # page keeps getting the image's live updates. A tab that was only
+        # hidden keeps its edit lock (keep_lock) until it has really been
+        # idle for a while (edit_lock_release) or the page is left.
+        idle = bool(data.get('idle'))
+        keep_lock = idle and bool(data.get('keep_lock'))
+        if not idle:
             leave_room(image_id)
         if session.get('annotating') == image_id:
-            idle_ms = _int(data.get('idle_ms')) if data.get('idle') else None
-            _stop_annotating(image_id, (idle_ms or 0) / 1000)
+            idle_ms = _int(data.get('idle_ms')) if idle else None
+            _stop_annotating(image_id, (idle_ms or 0) / 1000, keep_lock=keep_lock)
             session['annotating'] = None
             session['time'] = None
+        elif not keep_lock and _held_image() == image_id:
+            _release_lock(image_id)   # the time had stopped already, the lock was kept
 
 
 @socketio.on('connect')
@@ -299,6 +328,7 @@ def disconnect():
         image_id = session.get('annotating')
         if image_id is not None:
             _stop_annotating(image_id)
-        else:
-            LOCK_SESSIONS.pop(request.sid, None)
+        held = _held_image()
+        if held is not None:
+            _release_lock(held)   # a hidden tab that kept its lock was closed
                

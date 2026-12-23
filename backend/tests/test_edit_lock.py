@@ -217,3 +217,79 @@ def test_heartbeat_needs_edit_access(dataset_directory):
         assert got["you"] is False
         assert not s.emit("edit_lock_touch", {"image_id": "x"}, callback=True)   # nothing to answer
     assert edit_lock.holder(image_id) is None
+
+
+def test_a_hidden_tab_keeps_the_lock_until_really_idle(dataset_directory):
+    """Switching to another tab stops the time but not the lock; the lock
+    goes once the page says it has been idle, or is left."""
+    from database import ImageModel
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_h")
+    member = _login("lock_hmem")
+    with _sockets(owner, member) as (s_owner, s_member):
+        s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s_member.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s_member.get_received()
+
+        # the tab is hidden: time and presence stop, the lock stays
+        s_owner.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "keep_lock": True})
+        image = ImageModel.objects(id=image_id).first()
+        assert "lock_hown" not in image.annotating
+        assert len([e for e in image.events if e.user == "lock_hown"]) == 1
+        assert edit_lock.holder(image_id) == "lock_hown"
+        assert [m for m in s_member.get_received() if m["name"] == "edit_lock"] == []
+        assert _save(member, image_id).status_code == 409
+        assert _save(owner, image_id).status_code == 200
+
+        # back within the idle time: still ours, the time runs again
+        got = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert got["you"] is True
+        assert "lock_hown" in ImageModel.objects(id=image_id).first().annotating
+
+        # hidden again, and this time idle for the idle time: released, others told
+        s_owner.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "keep_lock": True})
+        s_member.get_received()
+        got = s_owner.emit("edit_lock_release", {"image_id": image_id}, callback=True)
+        assert got["holder"] is None
+        assert edit_lock.holder(image_id) is None
+        told = [m for m in s_member.get_received() if m["name"] == "edit_lock"]
+        assert told and told[-1]["args"][0]["holder"] is None
+        assert len([e for e in ImageModel.objects(id=image_id).first().events if e.user == "lock_hown"]) == 2
+
+        # the other one takes over
+        got = s_member.emit("annotating", {"image_id": image_id, "active": True, "force": False}, callback=True)
+        assert got["you"] is True
+        # and a late release from the first page does not take it away
+        s_owner.emit("edit_lock_release", {"image_id": image_id}, callback=True)
+        assert edit_lock.holder(image_id) == "lock_hmem"
+        s_member.emit("annotating", {"image_id": image_id, "active": False})
+        s_owner.emit("annotating", {"image_id": image_id, "active": False})
+    assert edit_lock.holder(image_id) is None
+
+
+def test_a_kept_lock_goes_when_the_page_is_left_or_closed(dataset_directory):
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_i")
+    with _sockets(owner) as (s,):
+        # leaving the image (another image, another page)
+        s.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "keep_lock": True})
+        assert edit_lock.holder(image_id) == "lock_iown"
+        s.emit("annotating", {"image_id": image_id, "active": False})
+        assert edit_lock.holder(image_id) is None
+
+        # closing the hidden tab
+        s.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "keep_lock": True})
+        assert edit_lock.holder(image_id) == "lock_iown"
+        s.disconnect()
+    assert edit_lock.holder(image_id) is None
+
+
+def test_going_idle_in_a_visible_tab_still_releases_the_lock(dataset_directory):
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_j")
+    with _sockets(owner) as (s,):
+        s.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "idle_ms": 180000})
+        assert edit_lock.holder(image_id) is None

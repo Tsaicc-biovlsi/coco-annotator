@@ -12,3 +12,22 @@ export function heartbeatDue({ now, lastBeat, lastInput, paused, holding }) {
   if (now - lastBeat < HEARTBEAT_MS) return false;
   return lastInput > lastBeat;
 }
+
+export const IDLE_MS = 3 * 60 * 1000;
+
+/**
+ * What the page does about its clock and its edit lock, looked at every few
+ * seconds and when the tab is hidden:
+ *   "stop"       no input for the idle time: the time stops, the lock goes
+ *   "stop-keep"  the tab was hidden: the time stops, the lock stays for now
+ *   "release"    hidden with the lock kept, and now idle for the idle time
+ *   null         nothing (working, or already stopped)
+ */
+export function idleStep({ hidden, quietMs, paused, lockKept }) {
+  const idle = quietMs > IDLE_MS;
+  if (!paused) {
+    if (idle) return "stop";
+    return hidden ? "stop-keep" : null;
+  }
+  return lockKept && idle ? "release" : null;
+}
