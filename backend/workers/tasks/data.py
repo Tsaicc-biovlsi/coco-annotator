@@ -542,10 +542,18 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
     socket = create_socket()
     with reported(task, socket, "Import",
                   kept="What it had already imported is kept (importing the file again does not add it twice)."):
-        _import_annotations(task, socket, dataset_id, coco_json, create_categories)
+        # by the image's id in the file: the image, and the categories of what it got
+        images_id, categories_by_image = {}, {}
+        try:
+            _import_annotations(task, socket, dataset_id, coco_json, create_categories,
+                                images_id, categories_by_image)
+        except Exception:
+            _count_imported({i: image for i, image in images_id.items() if categories_by_image[i]},
+                            categories_by_image)
+            raise
 
 
-def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
+def _import_annotations(task, socket, dataset_id, coco_json, create_categories, images_id, categories_by_image):
     dataset = DatasetModel.objects.get(id=dataset_id)
 
     task.info("Beginning Import")
@@ -647,10 +655,6 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
     dataset.update(set__categories=dataset.categories)
 
     task.info("===== Loading Images =====")
-    # image id mapping ( file: database )
-    images_id = {}
-    categories_by_image = {}
-
     # Find all images
     for image in coco_images:
         image_id = image.get('id')
@@ -678,8 +682,8 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
 
         task.info(f"Image {image_filename} found")
         image_model = image_model[0]
-        images_id[image_id] = image_model
         categories_by_image[image_id] = list()
+        images_id[image_id] = image_model
 
     task.info("===== Import Annotations =====")
     for annotation in coco_annotations:
@@ -774,6 +778,20 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
             task.info(
                 f"Annotation already exists (i:{image_id}, c:{category_id})")
 
+    _count_imported(images_id, categories_by_image)
+
+    ActivityModel.objects(task_id=task.id, action='import').update(
+        set__counts={'annotations': created_annotations, 'images': len(images_id),
+                     'categories': len(created_categories)},
+        set__detail__new_categories=created_categories[:50],
+        set__updated_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    task.set_progress(100, socket=socket)
+
+
+def _count_imported(images_id, categories_by_image):
+    """The images' own record of what they have, after an import (also one
+    that failed: what it had added until then stays)."""
     for image_id in images_id:
         image_model = images_id[image_id]
         category_ids = categories_by_image[image_id]
@@ -792,14 +810,6 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
             set__num_annotations=num_annotations,
             set__regenerate_thumbnail=True
         )
-
-    ActivityModel.objects(task_id=task.id, action='import').update(
-        set__counts={'annotations': created_annotations, 'images': len(images_id),
-                     'categories': len(created_categories)},
-        set__detail__new_categories=created_categories[:50],
-        set__updated_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
-
-    task.set_progress(100, socket=socket)
 
 
 __all__ = ["export_annotations", "import_annotations"]

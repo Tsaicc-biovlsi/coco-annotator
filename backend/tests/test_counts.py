@@ -181,3 +181,39 @@ def test_a_copy_puts_a_wrong_count_right(dataset_directory):
     r = owner.post(f"/api/image/copy/{source}/{target}/annotations", json={"category_ids": []})
     assert r.get_json()["annotations_created"] == 1
     assert _stored(target)["num_annotations"] == 1
+
+
+# ---- other ways to add annotations
+
+def test_an_annotation_created_with_its_keypoints_is_counted(dataset_directory):
+    """The page creates them empty and saves afterwards; pasting one, or a
+    script that uses the API, sends the shape at once."""
+    owner, image_id = _setup(dataset_directory, "cnt_create")
+    cat = _load(owner, image_id)["categories"][0]["id"]
+    r = owner.post("/api/annotation/", json={"image_id": image_id, "category_id": cat, "keypoints": [10, 10, 2]})
+    assert r.status_code == 200, r.data
+    image = _stored(image_id)
+    assert (image["num_annotations"], image["annotated"], image["category_ids"]) == (1, True, [cat])
+
+
+def test_an_import_that_fails_half_way_leaves_right_counts(dataset_directory):
+    """The annotations it had made stay, so the image has them."""
+    import pytest
+    from database import AnnotationModel, DatasetModel, TaskModel
+    from workers.tasks import import_annotations
+    owner, image_id = _setup(dataset_directory, "cnt_import")
+    cats = [c["id"] for c in _load(owner, image_id)["categories"]]
+    _before_label_ids(image_id, [cats[1]])
+    dataset = DatasetModel.objects(name="cnt_import").first()
+    box = {"image_id": 1, "category_id": 1, "area": 100, "bbox": [1, 1, 10, 10],
+           "segmentation": [[1, 1, 11, 1, 11, 11, 1, 11]]}
+    coco = {"images": [{"id": 1, "file_name": "p0.jpg"}], "categories": [{"id": 1, "name": "cnt_import_a"}],
+            "annotations": [{**box, "id": 1}, {**box, "id": 2, "keypoints": None}]}
+    task = TaskModel(name="import", group="Annotation Import", dataset_id=dataset.id)
+    task.save()
+    with pytest.raises(TypeError):
+        import_annotations(task.id, dataset.id, coco)
+    assert AnnotationModel.objects(image_id=image_id, deleted=False).count() == 1
+    image = _stored(image_id)
+    assert (image["num_annotations"], image["annotated"], sorted(image["category_ids"])) == (1, True, sorted(cats))
+    assert image["label_ids"] == [cats[1]]

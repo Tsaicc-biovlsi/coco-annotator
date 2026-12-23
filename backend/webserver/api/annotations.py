@@ -69,6 +69,10 @@ class Annotation(Resource):
         except (ValueError, TypeError) as e:
             return {'message': str(e)}, 400
 
+        if segmentation or keypoints:
+            # (one made empty, to draw, is counted by the save that follows)
+            from ..util.trash import refresh_image
+            refresh_image(image.id)
         from ..util import activity
         activity.annotation_created(current_user, annotation, image)
 
