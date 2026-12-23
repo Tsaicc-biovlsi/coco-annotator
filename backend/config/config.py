@@ -182,6 +182,10 @@ class Config:
     MODELS_DIRECTORY = os.getenv("MODELS_DIRECTORY", "/models")
     YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")
 
+    ### SAM and the YOLO models leave the graphics card when nobody used them
+    ### for this many minutes (0 = never); the next use loads them again
+    MODEL_IDLE_MINUTES = float(os.getenv("MODEL_IDLE_MINUTES", 10))
+
     ### Web terminal (needs the "terminal" permission): an SSH login to this
     #   host only (from the container, the server itself is host.docker.internal).
     #   Off unless TERMINAL_ENABLED=true: no page, no permission, no SSH.

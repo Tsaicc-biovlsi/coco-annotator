@@ -24,6 +24,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -31,7 +32,7 @@ from config import Config
 from geometry import polygon_to_rbbox
 # COCO person keypoints / skeleton (17-keypoint pose models)
 from geometry.yolo_format import COCO_KEYPOINTS, COCO_SKELETON
-from . import mediapipe_models
+from . import gpu_use, mediapipe_models
 
 logger = logging.getLogger('gunicorn.error')
 
@@ -159,6 +160,40 @@ class YoloService:
         self._predict_lock = threading.Lock()
         self._error = None
         self._info = {}                # name -> (mtime, info): listing must not load every model
+        self._users = 0                # jobs that hold the models now
+        self._users_lock = threading.Lock()
+        self.last_used = 0             # time.time() of the last use
+
+    # ------------------------------------------------------------ in use / idle
+    @contextmanager
+    def in_use(self):
+        """The models are kept while a job (one image, a whole dataset) runs."""
+        with self._users_lock:
+            self._users += 1
+        self.last_used = time.time()
+        gpu_use.wake()
+        try:
+            yield self
+        finally:
+            with self._users_lock:
+                self._users -= 1
+                self.last_used = time.time()
+
+    @property
+    def in_use_now(self):
+        return self._users > 0
+
+    def release_idle(self, seconds, now=None):
+        """Drop the loaded models when nobody used them for ``seconds``; the
+        next use loads them again. True when there were any."""
+        with self._users_lock:
+            if self._users or not self._models or (now or time.time()) - self.last_used < seconds:
+                return False
+            with self._load_lock:
+                names = list(self._models)
+                self._models.clear()
+        logger.info(f"YOLO models were idle: released ({', '.join(names)})")
+        return True
 
     # ------------------------------------------------------------ discovery
     @property
@@ -226,6 +261,8 @@ class YoloService:
 
             from ultralytics import YOLO
             logger.info(f"Loading YOLO model {name}")
+            self.last_used = time.time()
+            gpu_use.wake()
             model = YOLO(path)
             self._models[name] = (mtime, model)
             self._models.move_to_end(name)
@@ -414,15 +451,18 @@ class YoloService:
             path = self.path_for(name)
             with self._predict_lock:
                 return mediapipe_models.runner.predict(path, image_path, conf=conf)
-        model = self.load(name)
-        names = {int(k): str(v) for k, v in dict(model.names).items()}
-        kwargs = {"conf": float(conf), "iou": float(iou), "verbose": False,
-                  "device": self._resolve_device()}
-        if imgsz:
-            kwargs["imgsz"] = int(imgsz)
-        with self._predict_lock:
-            result = model.predict(image_path, **kwargs)[0]
-        return result_to_predictions(result, names)
+        with self.in_use():
+            model = self.load(name)
+            names = {int(k): str(v) for k, v in dict(model.names).items()}
+            device = self._resolve_device()
+            kwargs = {"conf": float(conf), "iou": float(iou), "verbose": False, "device": device}
+            if imgsz:
+                kwargs["imgsz"] = int(imgsz)
+            with self._predict_lock:
+                if device != "cpu":
+                    gpu_use.before_load()
+                result = model.predict(image_path, **kwargs)[0]
+            return result_to_predictions(result, names)
 
 
 yolo = YoloService(

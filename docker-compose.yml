@@ -62,6 +62,9 @@ services:
       # SAM 2.1 base by default; falls back to any SAM checkpoint in ./models
       SAM_CHECKPOINT: ${SAM_CHECKPOINT:-/models/sam2.1_b.pt}
       SAM_DEVICE: auto
+      # SAM / YOLO models nobody used for this many minutes leave the graphics
+      # card (0: never); the next use loads them again
+      MODEL_IDLE_MINUTES: ${MODEL_IDLE_MINUTES:-10}
       # web terminal (permission "terminal"): SSH to the server itself.
       # Off unless TERMINAL_ENABLED=true in .env
       TERMINAL_ENABLED: ${TERMINAL_ENABLED:-false}
@@ -115,6 +118,11 @@ services:
       MODELS_DIRECTORY: /models
       # its name on the training page (other servers can train too)
       TRAINER_NAME: ${TRAINER_NAME:-main}
+      # a GPU used outside this site takes no queued training until it is free
+      # (the same settings as on the other servers, docker-compose.worker.yml)
+      GPU_BUSY_MEMORY_MB: ${GPU_BUSY_MEMORY_MB:-2048}
+      GPU_BUSY_UTIL: ${GPU_BUSY_UTIL:-50}
+      GPU_BUSY_CHECK: ${GPU_BUSY_CHECK:-true}
     # the training data loaders share memory between processes
     shm_size: ${TRAIN_SHM:-8gb}
     volumes:

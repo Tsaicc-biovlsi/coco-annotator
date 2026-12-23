@@ -13,13 +13,16 @@ images are cached: once an image is embedded, every extra click is cheap.
 import logging
 import os
 import threading
+import time
 from collections import OrderedDict
+from contextlib import contextmanager
 
 import cv2
 import numpy as np
 from PIL import Image
 
 from config import Config
+from . import gpu_use
 
 logger = logging.getLogger('gunicorn.error')
 
@@ -71,6 +74,38 @@ class SamService:
         self._error = None
         self._cache = OrderedDict()  # image_id -> features
         self._current = None         # image_id currently set on predictor
+        self.last_used = 0           # time.time() of the last use
+
+    @contextmanager
+    def _in_use(self):
+        """The model for one job: not released meanwhile (gpu_use.py)."""
+        with self._lock:
+            self.last_used = time.time()
+            gpu_use.wake()
+            try:
+                yield
+            finally:
+                self.last_used = time.time()
+
+    @property
+    def in_use_now(self):
+        return self._lock.locked()
+
+    def release_idle(self, seconds, now=None):
+        """Drop the model when nobody used it for ``seconds``; the next use
+        loads it again. True when it was dropped."""
+        if self._predictor is None or not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._predictor is None or (now or time.time()) - self.last_used < seconds:
+                return False
+            if self._backend != "sam2":  # those features are on the card too
+                self._cache.clear()
+            self._predictor = self._backend = self._current = None
+            logger.info("SAM was idle: released")
+            return True
+        finally:
+            self._lock.release()
 
     @property
     def checkpoint(self):
@@ -130,6 +165,8 @@ class SamService:
 
         checkpoint = self.checkpoint
         device = self._device()
+        if device != "cpu":
+            gpu_use.before_load()
         logger.info(f"Loading {self.model_name} from {checkpoint} on {device}")
         try:
             if is_sam2(checkpoint):
@@ -194,7 +231,7 @@ class SamService:
 
     def prepare(self, image_id, path):
         """Compute (and cache) the image embedding ahead of the first click."""
-        with self._lock:
+        with self._in_use():
             predictor = self._load()
             self._set_image(predictor, image_id, path)
 
@@ -214,7 +251,7 @@ class SamService:
         labels: [1|0, ...]  1 = foreground, 0 = background
         box:    [x1, y1, x2, y2] in image pixel coordinates
         """
-        with self._lock:
+        with self._in_use():
             predictor = self._load()
             self._set_image(predictor, image_id, path)
 

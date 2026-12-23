@@ -946,8 +946,12 @@ export default {
       const lines = [];
       if (tr.gpu && tr.gpu.busy) lines.push(this.$t("train.servers.gpuElsewhereHint"));
       (tr.gpu && tr.gpu.procs ? tr.gpu.procs : []).forEach(p =>
-        lines.push(`${p.name || "?"} (pid ${p.pid}) · ${(p.mem / 1024).toFixed(1)} GB`)
+        lines.push(`${p.site ? this.$t("train.servers.siteModels") : p.name || "?"} (pid ${p.pid}) · ${(p.mem / 1024).toFixed(1)} GB`)
       );
+      // where the programs are not listed: what the website said it holds
+      if (tr.gpu && tr.gpu.site_mem && !(tr.gpu.procs || []).some(p => p.site)) {
+        lines.push(`${this.$t("train.servers.siteModels")} · ${(tr.gpu.site_mem / 1024).toFixed(1)} GB`);
+      }
       if (tr.version) lines.push("Ultralytics " + tr.version + (tr.torch ? " · PyTorch " + tr.torch : ""));
       if (tr.version_differs) lines.push(this.$t("train.servers.versionDiffersHint", { site: this.status.site_version }));
       return lines.join("\n");

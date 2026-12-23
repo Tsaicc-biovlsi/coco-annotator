@@ -336,11 +336,20 @@ def heartbeat(device=None, catalog=None, name=None, kind="local", run_id=False, 
 _GPU_MONITOR = []
 
 
+def _site_gpu():
+    """What the website's own models hold of this card (None: nothing)."""
+    try:
+        row = _db().SiteGpuModel.objects(key="site").first()
+    except Exception:  # pragma: no cover - the database is away for a moment
+        return None
+    return {"pid": row.pid, "mem": row.mem, "at": row.at, "used_at": row.used_at} if row else None
+
+
 def gpu_monitor():
     """The one reader of this trainer's GPU (gpu.Monitor)."""
     if not _GPU_MONITOR:
         from .gpu import Monitor
-        _GPU_MONITOR.append(Monitor())
+        _GPU_MONITOR.append(Monitor(own=_site_gpu))
     return _GPU_MONITOR[0]
 
 

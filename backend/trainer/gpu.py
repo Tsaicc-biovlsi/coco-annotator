@@ -6,7 +6,10 @@ Read with nvidia-smi (in the trainer's container with the NVIDIA runtime).
 While the trainer itself trains nothing, a GPU is "used by others" when its
 memory in use is over GPU_BUSY_MEMORY_MB (the desktop alone takes a few
 hundred MB), or it has been busier than GPU_BUSY_UTIL % for a few readings in
-a row. Without nvidia-smi nothing is known and nothing is held back."""
+a row. Without nvidia-smi nothing is known and nothing is held back.
+
+The site's own models (SAM, YOLO) may sit on the same card: the website tells
+what it holds (database.SiteGpuModel) and that is not "used by others"."""
 import os
 import shutil
 import subprocess
@@ -15,6 +18,11 @@ import time
 # readings in a row over the utilisation limit before it counts (a short
 # spike, e.g. a video decoded, does not)
 UTIL_READINGS = 3
+# what the website told about its models counts this long (it tells it again
+# every few seconds; when it stops, nothing on the card is its own any more)
+SITE_FRESH_SECONDS = 120
+# and the card's work is the site's while a model of it ran this recently
+SITE_USED_SECONDS = 30
 
 
 def _int(value, default):
@@ -76,8 +84,11 @@ def read():
 class Monitor:
     """Readings over time: whether the GPU is used by others."""
 
-    def __init__(self, reader=read):
-        self.reader = reader
+    def __init__(self, reader=None, own=None):
+        self.reader = reader or (lambda: read())
+        #: what the website's models hold of this card: {pid, mem, at,
+        #: used_at} or None (a trainer on another server has no such thing)
+        self.own = own or (lambda: None)
         self._hot = 0
         self.last = None
 
@@ -89,12 +100,33 @@ class Monitor:
             self.last = None
             return None
         gpu = dict(gpu)
+        own = self._site_part(gpu)
         if training:
             self._hot = 0
             gpu["busy"] = False
         else:
-            self._hot = self._hot + 1 if gpu["util"] >= busy_util() else 0
-            gpu["busy"] = enabled() and (gpu["mem_used"] >= busy_memory_mb() or self._hot >= UTIL_READINGS)
+            site_works = own is not None and time.time() - (own.get("used_at") or 0) < SITE_USED_SECONDS
+            self._hot = self._hot + 1 if gpu["util"] >= busy_util() and not site_works else 0
+            others = gpu["mem_used"] - gpu["site_mem"]
+            gpu["busy"] = enabled() and (others >= busy_memory_mb() or self._hot >= UTIL_READINGS)
         gpu["at"] = time.time()
         self.last = gpu
         return gpu
+
+    def _site_part(self, gpu):
+        """Sets ``site_mem`` (MB held by the website's models) and marks its
+        process; returns what the website told, None when nothing is its."""
+        gpu["site_mem"] = 0
+        own = self.own()
+        if not own or time.time() - (own.get("at") or 0) > SITE_FRESH_SECONDS:
+            return None
+        procs = gpu["procs"] = [dict(p) for p in gpu.get("procs") or []]
+        if own.get("pid") and procs:
+            # what nvidia-smi says of that process: exact, and up to date
+            mine = [p for p in procs if p["pid"] == own["pid"]]
+            for p in mine:
+                p["site"] = True
+            gpu["site_mem"] = sum(p["mem"] for p in mine)
+            return own if mine else None
+        gpu["site_mem"] = min(int(own.get("mem") or 0), gpu["mem_used"])
+        return own

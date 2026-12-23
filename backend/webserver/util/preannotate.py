@@ -257,8 +257,14 @@ def _already_done(task_id):
     return set(AnnotationModel.objects(import_task=task_id).distinct('image_id'))
 
 
-def _run_dataset(task_id, dataset_id, model_name, conf, skip_annotated,
-                 create_missing, user, socket, class_map=None, in_boxes=None, resume=False):
+def _run_dataset(*args, **kwargs):
+    # the model stays loaded from the first image to the last (gpu_use.py)
+    with yolo.in_use():
+        return _run_dataset_with_model(*args, **kwargs)
+
+
+def _run_dataset_with_model(task_id, dataset_id, model_name, conf, skip_annotated,
+                            create_missing, user, socket, class_map=None, in_boxes=None, resume=False):
     """``resume``: go on with a run the server's restart cut off, skipping
     the images it had finished."""
     task = TaskModel.objects.get(id=task_id)

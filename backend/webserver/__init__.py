@@ -77,6 +77,9 @@ def create_app():
     # import) stopped with it: say so, instead of "running" for ever
     from .util import interrupted
     interrupted.mark_interrupted()
+    # the models this process had on the graphics card are gone as well
+    from .util import gpu_use
+    gpu_use.forget()
     thumbnails.generate_thumbnails()
 
     return flask

@@ -16,7 +16,7 @@ from .model_info import *
 from .roles import RoleModel
 from .help import HelpModel
 from .chat import ChatMessageModel, ChatReadModel, ChatPhotoModel
-from .training import EvalRunModel, EvalSetModel, TrainRunModel, TrainerStatusModel, TrainUploadModel, TrainWorkerModel
+from .training import EvalRunModel, EvalSetModel, SiteGpuModel, TrainRunModel, TrainerStatusModel, TrainUploadModel, TrainWorkerModel
 
 import json
 

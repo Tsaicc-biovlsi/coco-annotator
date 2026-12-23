@@ -1,9 +1,10 @@
 """Model training runs (Ultralytics YOLO on a YOLO export), run one at a
 time by the trainer service."""
 import datetime
+import time
 
 from mongoengine import (DynamicDocument, SequenceField, IntField, StringField, ListField,
-                         DateTimeField, DictField, BooleanField)
+                         DateTimeField, DictField, BooleanField, FloatField)
 
 # queued -> running -> done | failed | stopped
 STATUSES = ('queued', 'running', 'done', 'failed', 'stopped')
@@ -169,6 +170,27 @@ class TrainerStatusModel(DynamicDocument):
     gpu = DictField(default=None, null=True)
 
     meta = {'collection': 'trainer_status'}
+
+
+class SiteGpuModel(DynamicDocument):
+    """What the site's own models (SAM, YOLO) hold of this server's graphics
+    card, told by the website while they are on it: the trainer on the same
+    card does not take that for someone else's."""
+    key = StringField(primary_key=True, default='site')
+    #: its process as nvidia-smi lists it (None: not known)
+    pid = IntField(null=True)
+    #: MB, with what CUDA itself takes
+    mem = IntField(default=0)
+    #: when this was told / when a model last ran (seconds, time.time())
+    at = FloatField(default=0)
+    used_at = FloatField(default=0)
+
+    meta = {'collection': 'site_gpu'}
+
+    @classmethod
+    def report(cls, pid, mem, used_at=0):
+        cls.objects(key='site').update_one(upsert=True, set__pid=pid, set__mem=int(mem),
+                                           set__at=time.time(), set__used_at=used_at or 0)
 
 
 class TrainWorkerModel(DynamicDocument):
