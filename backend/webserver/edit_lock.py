@@ -6,6 +6,10 @@ is a conditional update: it only succeeds when the image is unlocked, the
 lock is already ours (same user, another tab), or the lock is stale (the
 holder vanished without disconnecting cleanly). Idle / leaving / disconnect
 release it through the annotating socket events in sockets.py.
+
+While its holder works the lock is kept fresh: every successful save and a
+heartbeat from the page (about once a minute while there is input) renew its
+time, so however long the editing goes on it never looks abandoned.
 """
 import datetime
 
@@ -13,8 +17,9 @@ from mongoengine import Q
 
 from database import ImageModel
 
-# A lock untouched for this long is treated as abandoned. Normal release is
-# immediate (leave / idle / disconnect); this only covers crashes.
+# A lock not renewed for this long is treated as abandoned. Normal release is
+# immediate (leave / idle / disconnect); this only covers crashes: a page that
+# is being worked on renews it long before.
 STALE_AFTER = datetime.timedelta(minutes=15)
 
 
@@ -52,6 +57,7 @@ def release(image_id, username):
 
 
 def touch(image_id, username):
-    """Refresh the lock timestamp (activity heartbeat)."""
-    ImageModel.objects(id=image_id, edit_lock_user=username).update(
-        set__edit_lock_at=_now())
+    """Renew the lock's time if it is ours (a save, the page's heartbeat).
+    Returns True when it was."""
+    return bool(ImageModel.objects(id=image_id, edit_lock_user=username).update(
+        set__edit_lock_at=_now()))

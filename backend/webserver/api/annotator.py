@@ -190,6 +190,8 @@ class AnnotatorData(Resource):
         )
 
         thumbnails.generate_thumbnail(image_model)
+        # still being worked on: the edit lock does not go stale while saving goes on
+        edit_lock.touch(image_id, current_user.username)
 
         return {"success": True}
 

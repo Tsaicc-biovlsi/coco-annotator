@@ -132,6 +132,29 @@ def _release_lock(image_id):
         _emit_lock(image_id)
 
 
+@socketio.on('edit_lock_touch')
+@authenticated_only
+def edit_lock_touch(data):
+    """The heartbeat of a page that is being worked on (about once a minute
+    while there is input): renews its edit lock, so the lock does not go
+    stale however long the editing goes on. Should the lock be gone without
+    anyone else having it (the server restarted), it is taken again. The
+    answer says who holds it, like the answer to starting to annotate."""
+    image_id = _int(data.get('image_id')) if isinstance(data, dict) else None
+    if image_id is None:
+        return None
+    image = current_user.editable_images.filter(id=image_id).only('id', 'dataset_id').first()
+    if image is None:
+        return {'image_id': image_id, 'holder': edit_lock.holder(image_id), 'you': False, 'can_force': False}
+    before = edit_lock.holder(image_id)
+    acquired, lock_holder = edit_lock.acquire(image_id, current_user.username)
+    if acquired:
+        LOCK_SESSIONS[request.sid] = (current_user.username, image_id)
+        if before != lock_holder:
+            _emit_lock(image_id)   # (it was free: the others learn it is taken)
+    return {'image_id': image_id, 'holder': lock_holder, 'you': acquired, 'can_force': _can_force(image)}
+
+
 def _stop_annotating(image_id, idle_seconds=0):
     """Close the annotating session on an image (time log, presence).
     ``idle_seconds``: how long before now the person last did something

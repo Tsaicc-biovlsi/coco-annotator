@@ -382,6 +382,7 @@ import Hammer from "hammerjs";
 
 import toastrs from "@/mixins/toastrs";
 import shortcuts from "@/mixins/shortcuts";
+import { heartbeatDue } from "@/components/annotator/editLockRules";
 
 import FileTitle from "@/components/annotator/FileTitle.vue";
 import ReviewBar from "@/components/annotator/ReviewBar.vue";
@@ -644,7 +645,7 @@ export default {
      */
     startIdleWatch() {
       const IDLE_MS = 3 * 60 * 1000;
-      const idle = (this.idleWatch = { last: Date.now(), paused: false });
+      const idle = (this.idleWatch = { last: Date.now(), paused: false, beat: Date.now() });
       // idleMs: the time since the last input, not counted (gone idle); a
       // hidden tab stops the clock when it is hidden
       const pause = (idleMs = 0) => {
@@ -663,10 +664,22 @@ export default {
       idle.timer = setInterval(() => {
         if (document.hidden) pause();
         else if (Date.now() - idle.last > IDLE_MS) pause(Date.now() - idle.last);
+        else this.lockHeartbeat(idle);
       }, 15000);
       ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach(name =>
         window.addEventListener(name, idle.activity, { passive: true, capture: true }));
       document.addEventListener("visibilitychange", idle.visibility);
+    },
+    /**
+     * While this page is being worked on, its edit lock is renewed about
+     * once a minute (the server lets a lock nobody renews go after a while,
+     * for pages that vanished). No input since the last time: nothing is sent.
+     */
+    lockHeartbeat(idle) {
+      if (!heartbeatDue({ now: Date.now(), lastBeat: idle.beat, lastInput: idle.last,
+        paused: idle.paused, holding: this.editLock.you && !this.readonlyLock })) return;
+      idle.beat = Date.now();
+      this.$socket.emit("edit_lock_touch", { image_id: this.image.id }, payload => this.applyEditLock(payload));
     },
     stopIdleWatch() {
       const idle = this.idleWatch;
