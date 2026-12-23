@@ -216,7 +216,7 @@ image (after a confirmation). They can be restored from the Undo page.
 docker compose -f docker-compose.dev.yml up --build   # http://localhost:8080 (hot reload)
 
 # or without Docker
-cd backend && pip install -r requirements.txt mongomock && pytest   # no MongoDB/RabbitMQ needed
+cd backend && pip install -r requirements.txt -r requirements-test.txt && pytest   # no MongoDB/RabbitMQ needed
 cd client && npm ci && npm run dev && npm test
 ```
 

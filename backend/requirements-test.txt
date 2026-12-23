@@ -1,0 +1,3 @@
+# Only for running the tests (on top of requirements.txt): an in-memory
+# stand-in for MongoDB. Not installed in the images that run the site.
+mongomock==4.3.0

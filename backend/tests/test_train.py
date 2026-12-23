@@ -368,7 +368,9 @@ def test_live_output(tmp_path, monkeypatch):
             return got
 
         out.feed(b"epoch 1/2\n\r\x1b[K 1/2 3/10 \xe2\x94\x81")
-        got = received(lambda g: any(e["progress"] == "1/2 3/10 ━".rjust(len(e["progress"])) for e in g))
+        # (the line and the progress come from two files: wait for both)
+        got = received(lambda g: any(e["lines"] for e in g)
+                       and g[-1]["progress"] == "1/2 3/10 ━".rjust(len(g[-1]["progress"])))
         assert ["epoch 1/2"] == [l for e in got for l in e["lines"]]
         assert got[-1]["progress"].strip() == "1/2 3/10 ━"
         t0 = time.time()

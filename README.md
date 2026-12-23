@@ -551,12 +551,21 @@ sudo docker restart annotator_webclient
 
 ```bash
 # 後端測試（不需要 MongoDB、RabbitMQ）
-cd backend && pip install -r requirements.txt mongomock pytest pytest-order && pytest
+cd backend && pip install -r requirements.txt -r requirements-test.txt && pytest
 
 # 前端開發伺服器（熱重載）與測試
 cd client && npm ci && npm run dev
 npm test
 ```
+
+### 推上 GitHub 時自動檢查
+
+推送到 `upgrade-2026`，或開 Pull Request 時，GitHub 會自動跑一次（設定在 `.github/workflows/tests.yml`，不需要任何密鑰）：
+
+- **Backend tests**：完整的後端測試。
+- **Frontend lint, tests and build**：前端 lint、單元測試、正式版打包。
+
+到 GitHub 上這個專案的 **Actions** 分頁看結果：每次推送一列，綠色勾勾是全部通過，紅色叉叉點進去可以看到是哪一步、哪個測試失敗。commit 清單裡每個 commit 旁邊也會有同樣的勾勾或叉叉。紅色的版本先不要部署。
 
 或用 `docker compose -f docker-compose.dev.yml up --build`，開啟 `http://localhost:8080`。
 
