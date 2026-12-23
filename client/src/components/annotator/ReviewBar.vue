@@ -109,13 +109,13 @@
           <p class="small mb-3">{{ $t('review.emptyText', { name: filename }) }}</p>
           <div class="d-flex flex-wrap gap-2">
             <button ref="emptyYes" type="button" class="btn btn-sm btn-primary" @click="answerEmpty('yes')">
-              {{ $t('review.emptyYes') }} <kbd>Enter</kbd>
+              {{ $t('review.emptyYes') }} <kbd>N</kbd>
             </button>
             <button type="button" class="btn btn-sm btn-outline-secondary" @click="answerEmpty('stay')">
               {{ $t('review.emptyStay') }} <kbd>Esc</kbd>
             </button>
             <button v-if="emptyAsk.canSkip" type="button" class="btn btn-sm btn-link ms-auto" @click="answerEmpty('skip')">
-              {{ $t('review.emptySkip') }} <kbd>N</kbd>
+              {{ $t('review.emptySkip') }} <kbd>S</kbd>
             </button>
           </div>
         </div>
@@ -126,6 +126,7 @@
 
 <script>
 import axios from "axios";
+import { emptyKeyAnswer } from "./annotatorKeys";
 import RejectReasons from "@/components/RejectReasons.vue";
 import { withReason } from "@/libs/rejectReasons";
 
@@ -303,9 +304,8 @@ export default {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
-      if (key === "enter" || key === "y") this.answerEmpty("yes");
-      else if (key === "escape") this.answerEmpty("stay");
-      else if (key === "n" && this.emptyAsk.canSkip) this.answerEmpty("skip");
+      const answer = emptyKeyAnswer(key, this.emptyAsk.canSkip);
+      if (answer) this.answerEmpty(answer);
     }
   },
   beforeUnmount() {
