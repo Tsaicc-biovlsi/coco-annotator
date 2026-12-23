@@ -1,3 +1,4 @@
+from flask import request
 from flask_login import login_required, current_user
 from flask_restx import Namespace, Resource, reqparse
 from ..util.passwords import (hash_password, check_password, check_and_upgrade,
@@ -466,6 +467,33 @@ class Storage(Resource):
             return DENIED
         from ..util import storage
         return storage.report(refresh=bool(storage_args.parse_args()['refresh']))
+
+
+@api.route('/storage/exports')
+class StorageExports(Resource):
+
+    @login_required
+    def get(self):
+        """ Every export file: dataset, kind, size, age, in use by a training (admins) """
+        if not current_user.is_admin:
+            return DENIED
+        from ..util import storage
+        return {'exports': storage.export_files()}
+
+
+@api.route('/storage/exports/delete')
+class StorageExportsDelete(Resource):
+
+    @login_required
+    def post(self):
+        """ Delete the chosen exports; those a training waits for or uses are skipped (admins) """
+        if not current_user.is_admin:
+            return DENIED
+        ids = (request.get_json(silent=True) or {}).get('ids')
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            return {'message': 'ids: a list of export ids'}, 400
+        from ..util import storage
+        return storage.delete_exports(list(dict.fromkeys(ids)))
 
 
 @api.route('/storage/level')

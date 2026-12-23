@@ -124,3 +124,90 @@ def report(refresh=False):
             cached = {'usage': breakdown(), 'measured_at': int(time.time())}
             _cache.update(at=time.time(), value=cached)
     return {**disks(), **cached}
+
+
+# ---- the export files, one by one ----
+
+def export_kind(export):
+    """COCO, or YOLO with its task (as the dataset's export list shows it)."""
+    tags = list(export.tags or [])
+    return "-".join(str(t) for t in tags[:2]) if tags and tags[0] == "YOLO" else "COCO"
+
+
+def _waiting(export_ids):
+    """{export id: {"queued": n, "running": n}} of the trainings and
+    evaluations that wait for an export or are using it now."""
+    from database import EvalRunModel, TrainRunModel
+    waiting = {}
+    for model in (TrainRunModel, EvalRunModel):
+        for export_id, status in model.objects(export_id__in=export_ids, status__in=('queued', 'running')) \
+                .scalar('export_id', 'status'):
+            waiting.setdefault(export_id, {'queued': 0, 'running': 0})[status] += 1
+    return waiting
+
+
+def export_files():
+    """Every export: its dataset, kind, size, age, and whether a training or
+    an evaluation is queued or running on it (those cannot be deleted)."""
+    from database import ExportModel, TrainRunModel
+    exports = list(ExportModel.objects.order_by('-id'))
+    ids = [e.id for e in exports]
+    names = dict(DatasetModel.objects(id__in={e.dataset_id for e in exports}).scalar('id', 'name'))
+    waiting = _waiting(ids)
+    kept = {}
+    for export_id in TrainRunModel.objects(export_id__in=ids).scalar('export_id'):
+        kept[export_id] = kept.get(export_id, 0) + 1
+    rows = []
+    for e in exports:
+        try:
+            size = os.path.getsize(e.path) if e.path else None
+        except OSError:
+            size = None   # the record is there, the file is not
+        busy = waiting.get(e.id, {'queued': 0, 'running': 0})
+        rows.append({
+            'id': e.id,
+            'dataset_id': e.dataset_id,
+            'dataset': names.get(e.dataset_id),   # None: the dataset is gone
+            'kind': export_kind(e),
+            'bytes': size,
+            'created_at': e.created_at.isoformat() + 'Z' if e.created_at else None,
+            'queued': busy['queued'],
+            'running': busy['running'],
+            # trainings made from it (they keep their own unpacked data)
+            'trainings': kept.get(e.id, 0),
+        })
+    return rows
+
+
+def delete_exports(export_ids):
+    """Delete the chosen exports (record and file). One that a training or an
+    evaluation is queued or running on is not deleted. Returns
+    {"deleted": [ids], "skipped": [{"id", "reason"}], "bytes": freed}."""
+    from database import ExportModel
+    folders = set(_export_folders())
+    waiting = _waiting(list(export_ids))
+    deleted, skipped, freed = [], [], 0
+    for export_id in export_ids:
+        export = ExportModel.objects(id=export_id).first()
+        if export is None:
+            skipped.append({'id': export_id, 'reason': 'missing'})
+            continue
+        if export_id in waiting:
+            skipped.append({'id': export_id, 'reason': 'in_use'})
+            continue
+        # the file, only where exports are kept (a dataset's .exports folder)
+        path = os.path.realpath(export.path) if export.path else ''
+        if path and os.path.isfile(path) and os.path.dirname(path) in folders:
+            try:
+                size = os.path.getsize(path)
+                os.remove(path)
+                freed += size
+            except OSError:
+                skipped.append({'id': export_id, 'reason': 'file'})
+                continue
+        export.delete()
+        deleted.append(export_id)
+    if deleted:
+        with _lock:
+            _cache['value'] = None   # the sizes shown are measured again
+    return {'deleted': deleted, 'skipped': skipped, 'bytes': freed}

@@ -2121,12 +2121,34 @@
       "backups": "the backups folder (the newest ones are kept automatically)"
     },
     "files": "{n} files",
-    "note": "Nothing is deleted automatically. Remove exports on a dataset's Exports tab and trainings on the Training page. Sizes are measured at most every 5 minutes; the refresh button measures again.",
+    "note": "Nothing is ever deleted automatically. Exports can be deleted below (or in a dataset's Exports tab), trainings on the Training page. Sizes are measured at most every 5 minutes; refresh measures again now.",
     "alert": {
       "warning": "A disk is {percent}% full. Consider freeing up space.",
       "critical": "A disk is {percent}% full. Free up space now, or uploads, exports, trainings and backups will fail."
     },
     "banner": "Disk almost full: {percent}% used, {free} left.",
-    "bannerOpen": "See disk space"
+    "bannerOpen": "See disk space",
+    "exports": {
+      "title": "Export files",
+      "none": "There are no export files.",
+      "dataset": "Dataset",
+      "kind": "Format",
+      "size": "Size",
+      "created": "Created",
+      "use": "Training",
+      "datasetGone": "(dataset removed)",
+      "fileGone": "file missing",
+      "running": "in use by a training",
+      "queued": "a training is queued",
+      "free": "not in use",
+      "trainings": "{n} training(s) were made from it; they keep their own data",
+      "selectAll": "Select all that are not in use",
+      "selected": "{n} selected, {size}",
+      "delete": "Delete selected",
+      "confirm": "Delete {n} export file(s), {size} in total?\nThis cannot be undone.",
+      "deleted": "Deleted {n} export file(s), {size} freed.",
+      "skipped": "{n} not deleted: a training is using or waiting for them, or the file could not be removed.",
+      "inUseHint": "An export that a training or an evaluation is using or waiting for cannot be selected."
+    }
   }
 }

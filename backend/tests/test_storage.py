@@ -131,3 +131,124 @@ def test_container_logs_are_limited_in_every_compose_file():
         for service, config in services.items():
             assert config.get("logging") == {"driver": "json-file",
                                              "options": {"max-size": "20m", "max-file": "5"}}, (name, service)
+
+
+# ---- the list of export files, and deleting several at once ----
+
+_numbers = iter(range(1, 1000))
+
+
+@pytest.fixture
+def exports(folders, dataset_directory):
+    """Three exports of one dataset: COCO, YOLO detect, YOLO segment."""
+    from database import DatasetModel, EvalRunModel, ExportModel, TrainRunModel
+    ExportModel.objects.delete()
+    TrainRunModel.objects.delete()
+    EvalRunModel.objects.delete()
+    admin = _login("st_admin", is_admin=True)
+    # (a deleted dataset keeps its name in the trash: a name of its own each time)
+    name = f"st_exports_{next(_numbers)}"
+    r = admin.post("/api/dataset/", json={"name": name})
+    assert r.status_code == 200, r.data
+    ds = r.get_json()["id"]
+    directory = DatasetModel.objects(id=ds).first().directory
+    made = []
+    for file_name, size, tags in (("coco-1.json", 4000, ["COCO"]), ("yolo-2.zip", 6000, ["YOLO", "detect"]),
+                                  ("yolo-3.zip", 9000, ["YOLO", "segment"])):
+        path = os.path.join(directory, ".exports", file_name)
+        _write(path, size)
+        export = ExportModel(dataset_id=ds, path=path, tags=tags)
+        export.save()
+        made.append(export)
+    yield {"admin": admin, "ds": ds, "name": name, "directory": directory, "exports": made}
+    ExportModel.objects.delete()
+    TrainRunModel.objects.delete()
+    EvalRunModel.objects.delete()
+    admin.delete(f"/api/dataset/{ds}")
+
+
+def test_export_list_only_for_admins(exports):
+    plain = _login("st_plain")
+    assert plain.get("/api/admin/storage/exports").status_code == 401
+    assert plain.post("/api/admin/storage/exports/delete", json={"ids": [exports["exports"][0].id]}).status_code == 401
+    assert os.path.isfile(exports["exports"][0].path)
+
+
+def test_export_list_says_dataset_kind_size_age_and_use(exports):
+    from database import EvalRunModel, TrainRunModel
+    coco, detect, segment = exports["exports"]
+    TrainRunModel(name="q", creator="x", export_id=detect.id, dataset_id=exports["ds"], status="queued").save()
+    TrainRunModel(name="r", creator="x", export_id=detect.id, dataset_id=exports["ds"], status="running").save()
+    TrainRunModel(name="d", creator="x", export_id=segment.id, dataset_id=exports["ds"], status="done").save()
+    os.remove(coco.path)   # a record whose file is gone
+
+    rows = {r["id"]: r for r in exports["admin"].get("/api/admin/storage/exports").get_json()["exports"]}
+    assert len(rows) == 3
+    assert rows[detect.id] == {
+        "id": detect.id, "dataset_id": exports["ds"], "dataset": exports["name"], "kind": "YOLO-detect", "bytes": 6000,
+        "created_at": rows[detect.id]["created_at"], "queued": 1, "running": 1, "trainings": 2}
+    assert rows[detect.id]["created_at"].endswith("Z")
+    # a finished training does not hold the export
+    assert (rows[segment.id]["queued"], rows[segment.id]["running"], rows[segment.id]["trainings"]) == (0, 0, 1)
+    assert rows[segment.id]["kind"] == "YOLO-segment" and rows[segment.id]["bytes"] == 9000
+    assert rows[coco.id]["kind"] == "COCO" and rows[coco.id]["bytes"] is None
+
+    # an evaluation waiting for it counts too
+    EvalRunModel(run_id=1, export_id=segment.id, status="queued").save()
+    rows = {r["id"]: r for r in exports["admin"].get("/api/admin/storage/exports").get_json()["exports"]}
+    assert rows[segment.id]["queued"] == 1
+
+
+def test_delete_chosen_exports_at_once(exports):
+    from database import ExportModel
+    from webserver.util import storage
+    coco, detect, segment = exports["exports"]
+    admin = exports["admin"]
+    before = admin.get("/api/admin/storage?refresh=1").get_json()["usage"]["exports"]["bytes"]
+
+    r = admin.post("/api/admin/storage/exports/delete", json={"ids": [coco.id, segment.id, segment.id]})
+    assert r.status_code == 200, r.data
+    assert r.get_json() == {"deleted": [coco.id, segment.id], "skipped": [], "bytes": 13000}
+    assert not os.path.exists(coco.path) and not os.path.exists(segment.path)
+    assert os.path.isfile(detect.path)                         # not chosen: untouched
+    assert [e.id for e in ExportModel.objects] == [detect.id]
+    # the sizes shown are measured again, without asking
+    assert admin.get("/api/admin/storage").get_json()["usage"]["exports"]["bytes"] == before - 13000
+    assert storage.export_files()[0]["id"] == detect.id
+
+
+def test_an_export_a_training_waits_for_or_uses_is_not_deleted(exports):
+    from database import ExportModel, TrainRunModel
+    coco, detect, segment = exports["exports"]
+    TrainRunModel(name="q", creator="x", export_id=detect.id, dataset_id=exports["ds"], status="queued").save()
+    TrainRunModel(name="r", creator="x", export_id=segment.id, dataset_id=exports["ds"], status="running").save()
+    r = exports["admin"].post("/api/admin/storage/exports/delete", json={"ids": [detect.id, segment.id, coco.id, 987654]})
+    body = r.get_json()
+    assert body["deleted"] == [coco.id] and body["bytes"] == 4000
+    assert body["skipped"] == [{"id": detect.id, "reason": "in_use"}, {"id": segment.id, "reason": "in_use"},
+                               {"id": 987654, "reason": "missing"}]
+    assert os.path.isfile(detect.path) and os.path.isfile(segment.path)
+    assert ExportModel.objects.count() == 2
+
+
+def test_deleting_exports_removes_no_file_outside_the_export_folders(exports, tmp_path):
+    from database import ExportModel
+    elsewhere = tmp_path / "precious.zip"
+    elsewhere.write_bytes(b"x" * 10)
+    image = os.path.join(exports["directory"], "image.jpg")
+    _write(image, 50)
+    strays = []
+    for path in (str(elsewhere), image):
+        export = ExportModel(dataset_id=exports["ds"], path=path, tags=["COCO"])
+        export.save()
+        strays.append(export.id)
+    body = exports["admin"].post("/api/admin/storage/exports/delete", json={"ids": strays}).get_json()
+    assert body["deleted"] == strays and body["bytes"] == 0     # the records go, the files stay
+    assert elsewhere.exists() and os.path.isfile(image)
+
+
+@pytest.mark.parametrize("body", [{}, {"ids": []}, {"ids": "all"}, {"ids": ["1"]}, {"ids": [True]}, {"ids": [1.5]}])
+def test_delete_needs_a_list_of_ids(exports, body):
+    from database import ExportModel
+    assert exports["admin"].post("/api/admin/storage/exports/delete", json=body).status_code == 400
+    assert ExportModel.objects.count() == 3
