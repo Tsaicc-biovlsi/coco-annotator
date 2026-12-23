@@ -106,6 +106,13 @@ class Config:
     ### User Options
     LOGIN_DISABLED = _get_bool("LOGIN_DISABLED", False)
     ALLOW_REGISTRATION = _get_bool('ALLOW_REGISTRATION', True)
+    # Reverse proxies in front of the site, each adding the address it was
+    # reached from to X-Forwarded-For (e.g. Cloudflare, then Apache: 2). The
+    # visitor's address is taken that many entries from the end; entries
+    # before it are whatever the visitor sent and are not believed. With the
+    # wrong number everyone appears to come from one address (too low) or
+    # can claim any address (too high). 0: no proxy, the connection's own.
+    TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", 1))
     # Wrong passwords in a row (for one account name, or from one address)
     # before logging in is refused for LOGIN_LOCK_MINUTES. 0 turns it off.
     LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", 5))

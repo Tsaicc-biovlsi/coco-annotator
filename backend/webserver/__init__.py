@@ -29,6 +29,14 @@ connect_mongo('webserver')
 ensure_indexes()
 
 
+def trust_proxies(flask):
+    """Take the visitor's address (and https) from what the reverse proxies
+    in front report: TRUSTED_PROXY_HOPS of them, none when 0."""
+    hops = Config.TRUSTED_PROXY_HOPS
+    if hops > 0:
+        flask.wsgi_app = ProxyFix(flask.wsgi_app, x_for=hops, x_proto=1)
+
+
 def create_app():
 
     if Config.FILE_WATCHER:
@@ -47,7 +55,7 @@ def create_app():
 
     CORS(flask)
 
-    flask.wsgi_app = ProxyFix(flask.wsgi_app)
+    trust_proxies(flask)
     flask.register_blueprint(api)
 
     login_manager.init_app(flask)

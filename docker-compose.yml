@@ -15,6 +15,8 @@ x-logging: &default-logging
 x-backend-env: &backend-env
   SECRET_KEY: ${SECRET_KEY:-}
   ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+  # reverse proxies in front of the site (see .env.example)
+  TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
   # wrong passwords in a row before logging in is refused, and for how long
   LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
   LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
