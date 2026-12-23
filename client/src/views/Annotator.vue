@@ -2390,13 +2390,26 @@ export default {
   background: #9feeb0;
 }
 
+/* the tool bar is as high as the page and no higher (its padding counts in
+   its height): on a low screen the tools get smaller (theme.css) and, when
+   they still do not fit, the bar scrolls by itself. Taller than the page,
+   it let the whole annotator be pushed up, under the top bar. */
 .left-panel {
   background-color: var(--ca-panel);
   width: 48px;
+  box-sizing: border-box;
   padding-top: 44px;
+  padding-bottom: 6px;
   float: left;
   height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   box-shadow: 5px 10px;
+}
+.left-panel::-webkit-scrollbar {
+  display: none;
 }
 
 /* a column: the category list takes the space left and scrolls inside, so

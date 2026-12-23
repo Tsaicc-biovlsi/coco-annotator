@@ -682,6 +682,20 @@ html:where([data-theme="dark"]),
 .tool-icon-btn.disabled { opacity: .45; cursor: not-allowed; }
 .tool-divider { border-color: var(--ca-border); margin: 8px 8px; opacity: 1; }
 .left-panel { text-align: center; }
+/* low screens: smaller tools so that the whole tool bar fits (about 22
+   tools and 7 dividers below the 44px top bar) */
+@media (max-height: 1020px) {
+  .left-panel .tool-icon-btn { width: 32px; height: 32px; margin: 1px auto; }
+  .left-panel .tool-divider { margin: 5px 8px; }
+}
+@media (max-height: 880px) {
+  .left-panel .tool-icon-btn { width: 30px; height: 28px; margin: 0 auto; font-size: 15px; }
+  .left-panel .tool-divider { margin: 3px 8px; }
+}
+@media (max-height: 740px) {
+  .left-panel .tool-icon-btn { height: 24px; font-size: 14px; border-radius: 7px; }
+  .left-panel .tool-divider { margin: 2px 8px; }
+}
 
 .annotator-topbar {
   position: absolute; top: 44px; left: 0; right: 0; z-index: 6;
