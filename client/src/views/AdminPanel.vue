@@ -18,7 +18,23 @@
               <i class="fa fa-id-badge" /> {{ $t('roles.title') }}
               <span class="badge rounded-pill ms-1" :class="tab === 'roles' ? 'bg-light text-dark' : 'bg-secondary'">{{ roles.length }}</span>
             </button>
+            <button v-if="isAdmin" type="button" class="btn btn-sm" :class="tab === 'storage' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'storage'">
+              <i class="fa fa-hdd-o" /> {{ $t('storage.title') }}
+              <i v-if="storageLevel !== 'ok'" class="fa fa-exclamation-triangle ms-1" :class="tab === 'storage' ? '' : storageLevel === 'critical' ? 'text-danger' : 'text-warning'" />
+            </button>
           </div>
+        </div>
+
+        <!-- a disk is filling up: said on every tab -->
+        <div
+          v-if="isAdmin && fullestDisk && fullestDisk.level !== 'ok'"
+          class="alert d-flex flex-wrap align-items-center gap-2 py-2"
+          :class="fullestDisk.level === 'critical' ? 'alert-danger' : 'alert-warning'"
+          role="alert"
+        >
+          <i class="fa fa-exclamation-triangle" />
+          <span class="me-auto">{{ $t('storage.alert.' + fullestDisk.level, { percent: fullestDisk.percent }) }}</span>
+          <button v-if="tab !== 'storage'" type="button" class="btn btn-sm btn-outline-dark" @click="tab = 'storage'">{{ $t('storage.bannerOpen') }}</button>
         </div>
 
         <!-- ============ users ============ -->
@@ -206,6 +222,9 @@
             </div>
           </div>
         </template>
+
+        <!-- ============ disk space ============ -->
+        <StoragePanel v-if="tab === 'storage' && isAdmin" />
       </div>
     </div>
 
@@ -355,6 +374,7 @@ import toastrs from "@/mixins/toastrs";
 import { mapMutations } from "vuex";
 import { showModal, hideModal } from "@/libs/modal";
 import BulkUsersModal from "@/components/BulkUsersModal.vue";
+import StoragePanel from "@/components/StoragePanel.vue";
 
 const PAGES = ["activity", "models", "tasks"];
 const PERM_ICONS = {
@@ -374,11 +394,13 @@ const ROLE_COLORS = ["#2a78d6", "#1a9e6e", "#8a5cd1", "#d9822b", "#0f8fa8", "#c2
 
 export default {
   name: "AdminPanel",
-  components: { BulkUsersModal },
+  components: { BulkUsersModal, StoragePanel },
   mixins: [toastrs],
   data() {
     return {
-      tab: "users",
+      tab: this.$route.query.tab === "storage" ? "storage" : "users",
+      // how full the disks are (admins): a warning shows above every tab
+      disks: [],
       PERM_ICONS,
       search: "",
       roleFilter: "",
@@ -409,6 +431,12 @@ export default {
     },
     passwordMinLength() {
       return this.$store.state.info.passwordMinLength;
+    },
+    fullestDisk() {
+      return this.disks[0] || null;
+    },
+    storageLevel() {
+      return this.fullestDisk ? this.fullestDisk.level : "ok";
     },
     permGroups() {
       return [
@@ -602,6 +630,8 @@ export default {
   },
   created() {
     this.updatePage();
+    if (this.isAdmin)
+      axios.get("/api/admin/storage/level").then(r => (this.disks = r.data.disks || [])).catch(() => {});
   }
 };
 </script>

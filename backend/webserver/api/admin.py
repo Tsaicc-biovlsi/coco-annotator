@@ -450,3 +450,31 @@ class Role(Resource):
                         counts={'users': moved}, text=role.name)
         role.delete()
         return {"success": True, "moved": moved, **_roles_out()}
+
+
+storage_args = reqparse.RequestParser()
+storage_args.add_argument('refresh', type=int, default=0, location='args')
+
+
+@api.route('/storage')
+class Storage(Resource):
+
+    @login_required
+    def get(self):
+        """ Disk usage, and what exports, training results and backups take (admins) """
+        if not current_user.is_admin:
+            return DENIED
+        from ..util import storage
+        return storage.report(refresh=bool(storage_args.parse_args()['refresh']))
+
+
+@api.route('/storage/level')
+class StorageLevel(Resource):
+
+    @login_required
+    def get(self):
+        """ How full the disks are: ok | warning | critical (admins; reads no files) """
+        if not current_user.is_admin:
+            return DENIED
+        from ..util import storage
+        return storage.disks()

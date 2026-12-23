@@ -2,8 +2,18 @@
 # Requires the NVIDIA Container Toolkit.
 #   ./models/download_sam.sh
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+
+# Container logs are kept small: 5 files of 20 MB per service, the oldest
+# dropped (without this they grow until the disk is full).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   webserver:
+    logging: *default-logging
     build:
       args:
         SAM: cuda
@@ -17,6 +27,7 @@ services:
               count: 1
               capabilities: [gpu]
   trainer:
+    logging: *default-logging
     environment:
       # nvidia-smi in the container: whether the GPU is used outside this site
       NVIDIA_DRIVER_CAPABILITIES: compute,utility

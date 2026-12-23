@@ -15,8 +15,18 @@
 #
 # Its working files (exports kept unpacked for the next time, base weights, runs that
 # can still be resumed) are in ./worker. Requires the NVIDIA Container Toolkit.
+
+# Container logs are kept small: 5 files of 20 MB per service, the oldest
+# dropped (without this they grow until the disk is full).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   trainer-worker:
+    logging: *default-logging
     image: ${WORKER_IMAGE:-ultralytics/ultralytics:latest}
     container_name: annotator_trainer_worker
     restart: unless-stopped

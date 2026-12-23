@@ -126,6 +126,13 @@ class Config:
     ### Trash: deleted items are permanently removed after this many days (0 = never)
     TRASH_DAYS = int(os.getenv("TRASH_DAYS", 90))
 
+    ### Disk space: the admin panel warns from STORAGE_WARN_PERCENT full, and
+    #   admins see a notice on every page from STORAGE_CRITICAL_PERCENT.
+    #   BACKUP_DIRECTORY: where the backup service's folder is mounted (read-only).
+    STORAGE_WARN_PERCENT = float(os.getenv("STORAGE_WARN_PERCENT", 85))
+    STORAGE_CRITICAL_PERCENT = float(os.getenv("STORAGE_CRITICAL_PERCENT", 95))
+    BACKUP_DIRECTORY = os.getenv("BACKUP_DIRECTORY", "/backups")
+
     ### Your own models (Ultralytics YOLO .pt files) for pre-annotation
     MODELS_DIRECTORY = os.getenv("MODELS_DIRECTORY", "/models")
     YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")

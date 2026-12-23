@@ -2082,5 +2082,41 @@
       "imagesCol": "Images",
       "instancesCol": "Instances"
     }
+  },
+  "storage": {
+    "title": "Disk space",
+    "measuring": "Measuring…",
+    "disks": "Disks",
+    "folder": {
+      "datasets": "datasets",
+      "models": "models",
+      "backups": "backups"
+    },
+    "usedOf": "{used} of {total} used",
+    "free": "{free} free",
+    "warning": "More than {n}% full. Consider removing exports and training results that are no longer needed.",
+    "critical": "More than {n}% full. Uploads, exports, trainings and backups will start to fail: free up space now.",
+    "missing": "Not visible to the web server: {names}",
+    "usage": "What keeps growing",
+    "kind": {
+      "exports": "Exports",
+      "training": "Training results",
+      "trained_models": "Trained models",
+      "backups": "Database backups"
+    },
+    "where": {
+      "exports": "the .exports folder of each dataset",
+      "training": "models/.training: checkpoints, plots and unpacked data of trainings and evaluations",
+      "trained_models": "models/trained: the finished models",
+      "backups": "the backups folder (the newest ones are kept automatically)"
+    },
+    "files": "{n} files",
+    "note": "Nothing is deleted automatically. Remove exports on a dataset's Exports tab and trainings on the Training page. Sizes are measured at most every 5 minutes; the refresh button measures again.",
+    "alert": {
+      "warning": "A disk is {percent}% full. Consider freeing up space.",
+      "critical": "A disk is {percent}% full. Free up space now, or uploads, exports, trainings and backups will fail."
+    },
+    "banner": "Disk almost full: {percent}% used, {free} left.",
+    "bannerOpen": "See disk space"
   }
 }

@@ -2216,5 +2216,41 @@
       "imagesCol": "圖片數",
       "instancesCol": "實例數"
     }
+  },
+  "storage": {
+    "title": "硬碟空間",
+    "measuring": "計算中…",
+    "disks": "磁碟",
+    "folder": {
+      "datasets": "datasets（資料集）",
+      "models": "models（模型）",
+      "backups": "backups（備份）"
+    },
+    "usedOf": "已用 {used}，共 {total}",
+    "free": "剩餘 {free}",
+    "warning": "用量超過 {n}%，建議清掉不再需要的匯出檔和訓練結果。",
+    "critical": "用量超過 {n}%，上傳、匯出、訓練和備份很快會失敗，請立刻清出空間。",
+    "missing": "網站伺服器看不到這些資料夾：{names}",
+    "usage": "會持續累積的檔案",
+    "kind": {
+      "exports": "匯出檔",
+      "training": "訓練結果",
+      "trained_models": "訓練出的模型",
+      "backups": "資料庫備份"
+    },
+    "where": {
+      "exports": "各資料集的 .exports 資料夾",
+      "training": "models/.training：訓練與評估留下的權重、圖表和解開的資料",
+      "trained_models": "models/trained：訓練完成的模型",
+      "backups": "backups 資料夾（只自動保留最新的幾份）"
+    },
+    "files": "{n} 個檔案",
+    "note": "系統不會自動刪除任何檔案。匯出檔請到資料集的「匯出」分頁刪除，訓練請到「訓練」頁面刪除。大小最多每 5 分鐘計算一次，按重新整理會立刻重算。",
+    "alert": {
+      "warning": "有磁碟用量已達 {percent}%，建議清出空間。",
+      "critical": "有磁碟用量已達 {percent}%，請立刻清出空間，否則上傳、匯出、訓練和備份會失敗。"
+    },
+    "banner": "硬碟快滿了：已用 {percent}%，只剩 {free}。",
+    "bannerOpen": "查看硬碟空間"
   }
 }

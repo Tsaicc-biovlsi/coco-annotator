@@ -1,6 +1,7 @@
 <template>
   <div id="app">
     <UpdateBanner ref="update" />
+    <StorageBanner />
     <NavBar v-show="showNavBar" />
     <ForcePasswordChange v-if="mustChangePassword" :user="$store.state.user.user" />
     <template v-if="pageNeeded">
@@ -16,11 +17,12 @@ import NavBar from "@/components/NavBar.vue";
 import NoPageAccess from "@/components/NoPageAccess.vue";
 import ForcePasswordChange from "@/components/ForcePasswordChange.vue";
 import UpdateBanner from "@/components/UpdateBanner.vue";
+import StorageBanner from "@/components/StorageBanner.vue";
 import { mapMutations } from "vuex";
 
 export default {
   name: "App",
-  components: { NavBar, NoPageAccess, ForcePasswordChange, UpdateBanner },
+  components: { NavBar, NoPageAccess, ForcePasswordChange, UpdateBanner, StorageBanner },
   methods: {
     ...mapMutations("user", ["setUserInfo"]),
     ...mapMutations("info", ["getServerInfo", "socket"]),

@@ -4,6 +4,14 @@
 # AI-assisted segmentation (SAM): set SAM to "cpu" (or use
 # docker-compose.gpu.yml for NVIDIA GPUs) and run models/download_sam.sh.
 
+# Container logs are kept small: 5 files of 20 MB per service, the oldest
+# dropped (without this they grow until the disk is full).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 x-backend-env: &backend-env
   SECRET_KEY: ${SECRET_KEY:-}
   ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
@@ -11,6 +19,9 @@ x-backend-env: &backend-env
   LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
   LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
   TRASH_DAYS: ${TRASH_DAYS:-90}
+  # how full a disk is before the admin panel warns / admins see a notice everywhere
+  STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}
+  STORAGE_CRITICAL_PERCENT: ${STORAGE_CRITICAL_PERCENT:-95}
   MONGODB_HOST: mongodb://database/flask
   CELERY_BROKER_URL: amqp://user:password@messageq:5672//
   CELERY_RESULT_BACKEND: mongodb://database/flask
@@ -23,6 +34,7 @@ networks:
 
 services:
   webserver:
+    logging: *default-logging
     build:
       context: .
       target: webserver
@@ -50,6 +62,8 @@ services:
     volumes:
       - "${DATASETS_DIR:-./datasets}:/datasets"
       - "${MODELS_DIR:-./models}:/models"
+      # only to show how much room the backups take (admin panel)
+      - "${BACKUP_DIR:-./backups}:/backups:ro"
     depends_on:
       - database
       - workers
@@ -57,6 +71,7 @@ services:
       - cocoannotator
 
   workers:
+    logging: *default-logging
     build:
       context: .
       target: workers
@@ -77,6 +92,7 @@ services:
   # the webserver (needs SAM=cuda or SAM=cpu for Ultralytics; with
   # docker-compose.gpu.yml it gets the GPU).
   trainer:
+    logging: *default-logging
     image: coco-annotator-webserver
     # built by the webserver service (never pulled)
     pull_policy: never
@@ -100,6 +116,7 @@ services:
       - cocoannotator
 
   messageq:
+    logging: *default-logging
     image: rabbitmq:4.1-alpine
     container_name: annotator_message_q
     restart: unless-stopped
@@ -110,6 +127,7 @@ services:
       - cocoannotator
 
   database:
+    logging: *default-logging
     # Data lives in the "mongodb7_data" volume. The original coco-annotator
     # used "mongodb_data" (MongoDB 4.0, which MongoDB 7 cannot open); it is
     # left untouched. Copy it over with scripts/migrate_mongo.sh (UPGRADE.md).
@@ -124,6 +142,7 @@ services:
   # Daily database backup into ./backups (keeps the newest BACKUP_KEEP).
   # Restore: see README ("備份與還原").
   backup:
+    logging: *default-logging
     image: mongo:7.0
     container_name: annotator_backup
     restart: unless-stopped

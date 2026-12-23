@@ -2,6 +2,14 @@
 #   http://localhost:8080  Vite dev server with hot reload (proxies the API)
 #   http://localhost:5000  Flask API (auto-reloads on code changes)
 
+# Container logs are kept small: 5 files of 20 MB per service, the oldest
+# dropped (without this they grow until the disk is full).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 x-backend-env: &backend-env
   PYTHONPATH: /workspace/backend
   SECRET_KEY: dev-secret
@@ -18,6 +26,7 @@ networks:
 
 services:
   frontend:
+    logging: *default-logging
     container_name: annotator_client
     build:
       context: .
@@ -35,6 +44,7 @@ services:
       - webserver
 
   webserver:
+    logging: *default-logging
     container_name: annotator_webserver
     build:
       context: .
@@ -61,6 +71,7 @@ services:
       - workers
 
   workers:
+    logging: *default-logging
     container_name: annotator_workers
     build:
       context: .
@@ -79,6 +90,7 @@ services:
       - cocoannotator
 
   database:
+    logging: *default-logging
     image: mongo:7.0
     container_name: annotator_mongodb
     volumes:
@@ -89,6 +101,7 @@ services:
       - cocoannotator
 
   messageq:
+    logging: *default-logging
     image: rabbitmq:4.1-alpine
     container_name: annotator_message_q
     environment:

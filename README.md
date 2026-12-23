@@ -442,6 +442,10 @@ python scripts/export_obb.py coco-export.json labels/ --format dota
 | `WEB_THREADS` | `300` | 同時連線數上限，每個開著的頁面佔用一個 |
 | `SAM_CACHE_SIZE` | `64` | SAM 快取幾張圖的特徵 |
 | `TRASH_DAYS` | `90` | 活動紀錄與垃圾桶保留天數，`0` 表示永久保留 |
+| `STORAGE_WARN_PERCENT` | `85` | 硬碟用量超過這個百分比時，管理面板顯示警告 |
+| `STORAGE_CRITICAL_PERCENT` | `95` | 超過這個百分比時，管理員在每一頁都會看到提示 |
+
+**硬碟空間：** 管理面板的「硬碟空間」分頁顯示 datasets、models、backups 所在磁碟的用量，以及匯出檔、訓練結果、備份各佔多少。系統不會自動刪除任何檔案，空間不足時請到資料集的「匯出」分頁和「訓練」頁面手動清理。各容器的紀錄檔上限為 20 MB × 5 個。
 
 ## 從原版升級
 
