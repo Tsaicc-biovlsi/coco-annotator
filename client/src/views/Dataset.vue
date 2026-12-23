@@ -558,7 +558,8 @@ export default {
         errors: 0,
         id: null
       },
-      importPoll: null,
+      // asking after a scan / an import (pollTask)
+      taskPolls: {},
       preannotating: {
         progress: 0,
         id: null
@@ -789,8 +790,8 @@ export default {
 
       Dataset.scan(this.dataset.id)
         .then(response => {
-          let id = response.data.id;
-          this.scan.id = id;
+          this.scan.id = response.data.id;
+          this.pollTask("scan");
         })
         .catch(error => {
           this.axiosReqestError(
@@ -870,23 +871,39 @@ export default {
       if (input) input.value = "";
       showModal("#cocoUpload");
     },
-    /** Fallback for a progress update sent before this page was listening */
-    /** "last seen" text; accounts that never logged in have no date */
-    pollImportTask() {
-      clearTimeout(this.importPoll);
-      const id = this.importing.id;
-      if (id == null || this.importing.progress >= 100) return;
-      axios.get("/api/tasks/" + id).then(response => {
-        const task = response.data;
-        if (this.importing.id !== id) return;
-        if (task && task.completed) {
-          this.importing.warnings = task.warnings || 0;
-          this.importing.errors = task.errors || 0;
-          this.importing.progress = 100;
+    /**
+     * Fallback for what was sent before this page was listening: a task can
+     * be done, or fail, before its number is known here. key: scan, importing
+     */
+    pollTask(key) {
+      clearTimeout(this.taskPolls[key]);
+      const state = this[key], id = state.id;
+      if (id == null || state.progress >= 100) return;
+      axios.get("/api/tasks/" + id).then(async ({ data: task }) => {
+        if (state.id !== id) return;
+        if (task && task.failed) {
+          const { data } = await axios.get(`/api/tasks/${id}/logs`).catch(() => ({ data: {} }));
+          const line = (data.logs || []).filter(l => l.includes("[ERROR]")).pop() || "";
+          if (state.id === id) this.taskFailed(key, line.replace(/^.*?\[ERROR\] /, ""));
+        } else if (task && task.completed) {
+          if (key === "importing") {
+            state.warnings = task.warnings || 0;
+            state.errors = task.errors || 0;
+          }
+          state.progress = 100;
         } else {
-          this.importPoll = setTimeout(this.pollImportTask, 2000);
+          this.taskPolls[key] = setTimeout(() => this.pollTask(key), 2000);
         }
       }).catch(() => {});
+    },
+    /** Tell why a task failed (its button works again); key: scan, importing, exporting */
+    taskFailed(key, reason) {
+      const title = { scan: "dataset.scanFailed", importing: "dataset.importFailed", exporting: "dataset.exportFailed" }[key];
+      this.$toastr.error(reason || "", this.$t(title), { timeOut: 0, closeButton: true });
+      this[key].progress = 0;
+      this[key].id = null;
+      // what it had done until then is kept
+      if (key !== "exporting") this.updatePage();
     },
     importCOCO() {
       if (!this.importFile) return;
@@ -894,7 +911,7 @@ export default {
         .then(response => {
           if (response.data.stats) this.showYoloStats(response.data);
           this.importing.id = response.data.id;
-          this.pollImportTask();
+          this.pollTask("importing");
         })
         .catch(error => {
           const data = (error.response && error.response.data) || {};
@@ -980,6 +997,13 @@ export default {
       this.watchDataset();
     },
     taskProgress(data) {
+      if (data.failed) {
+        // tell why, and do not go on as if it had worked
+        const key = ["scan", "importing", "exporting"].find(k => this[k].id === data.id);
+        if (key) this.taskFailed(key, data.message);
+        return;
+      }
+
       if (data.id === this.scan.id) {
         this.scan.progress = data.progress;
       }
@@ -992,13 +1016,6 @@ export default {
       }
 
       if (data.id === this.exporting.id) {
-        if (data.failed) {
-          // tell why, and do not refresh the list as if it had worked
-          this.$toastr.error(data.message || "", this.$t("dataset.exportFailed"), { timeOut: 0, closeButton: true });
-          this.exporting.progress = 0;
-          this.exporting.id = null;
-          return;
-        }
         this.exporting.progress = data.progress;
       }
 
@@ -1125,7 +1142,7 @@ export default {
     // coming from the import dialog on the datasets page: follow its task
     if (this.$route.query.importTask) {
       this.importing.id = parseInt(this.$route.query.importTask);
-      this.pollImportTask();
+      this.pollTask("importing");
     }
     this.updatePage();
   },
@@ -1142,7 +1159,7 @@ export default {
   unmounted() {
     // stop hearing who annotates this dataset's images
     this.$socket.emit("watch_dataset", { dataset_id: null });
-    clearTimeout(this.importPoll);
+    Object.values(this.taskPolls).forEach(clearTimeout);
     window.removeEventListener("mouseup", this.stopDrag);
     window.removeEventListener("mousedown", this.startDrag);
     window.removeEventListener("resize", this.onResize);

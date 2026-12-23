@@ -19,6 +19,7 @@ import os
 
 from celery import shared_task
 from geometry import rbbox_to_polygon, rbbox_area
+from ..failures import reported
 from ..socket import create_socket
 from mongoengine import Q
 
@@ -35,21 +36,9 @@ def export_annotations(task_id, dataset_id, categories, with_empty_images=False,
     task = TaskModel.objects.get(id=task_id)
     task.update(status="PROGRESS")
     socket = create_socket()
-    try:
+    with reported(task, socket, "Export"):
         _export_annotations(task, socket, dataset_id, categories, with_empty_images, fmt, yolo_task,
                             with_images, split, seed, folder, only_approved, augment, merge)
-    except Exception as e:
-        # say so (the page shows it) instead of leaving a finished-looking bar
-        import traceback
-        task.error(f"Export failed: {e}")
-        task.info(traceback.format_exc()[-2000:])
-        task.update(status="FAILURE", failed=True, completed=True, progress=100,
-                    end_date=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
-        if socket is not None:
-            socket.emit('taskProgress', {'id': task.id, 'progress': 100, 'failed': True,
-                                         'message': str(e)[:300], 'errors': task.errors,
-                                         'warnings': task.warnings})
-        raise
 
 
 def _merged_categories(categories):
@@ -549,10 +538,15 @@ def _rle_to_polygons(rle):
 def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
 
     task = TaskModel.objects.get(id=task_id)
-    dataset = DatasetModel.objects.get(id=dataset_id)
-
     task.update(status="PROGRESS")
     socket = create_socket()
+    with reported(task, socket, "Import",
+                  kept="What it had already imported is kept (importing the file again does not add it twice)."):
+        _import_annotations(task, socket, dataset_id, coco_json, create_categories)
+
+
+def _import_annotations(task, socket, dataset_id, coco_json, create_categories):
+    dataset = DatasetModel.objects.get(id=dataset_id)
 
     task.info("Beginning Import")
 
@@ -572,7 +566,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
         len(coco_annotations),
         len(coco_images)
     ])
-    progress = 0
+    progress = 0  # (100 % only at the very end: the page then says it is done)
 
     task.info("===== Importing Categories =====")
     # category id mapping  ( file : database )
@@ -648,7 +642,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
 
         # update progress
         progress += 1
-        task.set_progress((progress / total_items) * 100, socket=socket)
+        task.set_progress(min(progress / total_items * 100, 99), socket=socket)
 
     dataset.update(set__categories=dataset.categories)
 
@@ -664,7 +658,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
 
         # update progress
         progress += 1
-        task.set_progress((progress / total_items) * 100, socket=socket)
+        task.set_progress(min(progress / total_items * 100, 99), socket=socket)
 
         image_model = images.filter(file_name__exact=image_filename).all()
         if len(image_model) == 0 and image_filename:
@@ -709,7 +703,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
             bbox = [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
 
         progress += 1
-        task.set_progress((progress / total_items) * 100, socket=socket)
+        task.set_progress(min(progress / total_items * 100, 99), socket=socket)
 
         # RLE masks (crowd annotations) become polygons
         if isinstance(segmentation, dict):
@@ -768,7 +762,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
             if isrbbox:
                 annotation_model.isrbbox = True
                 annotation_model.rbbox = rbbox
-            annotation_model.import_task = task_id  # lets the activity log take the import back
+            annotation_model.import_task = task.id  # lets the activity log take the import back
             annotation_model.source = 'import'      # statistics count these apart from people
             annotation_model.save()
             created_annotations += 1
@@ -799,7 +793,7 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
             set__regenerate_thumbnail=True
         )
 
-    ActivityModel.objects(task_id=task_id, action='import').update(
+    ActivityModel.objects(task_id=task.id, action='import').update(
         set__counts={'annotations': created_annotations, 'images': len(images_id),
                      'categories': len(created_categories)},
         set__detail__new_categories=created_categories[:50],
