@@ -75,7 +75,7 @@ def test_manage_users_role(world):
         _login("adminy", is_admin=True)
         _login("plain")
         assert c.get("/api/admin/users").status_code == 200
-        assert c.post("/api/admin/user/", json={"username": "newbie", "password": "pw", "name": "N"}).status_code == 200
+        assert c.post("/api/admin/user/", json={"username": "newbie", "password": "newbie-pw", "name": "N"}).status_code == 200
         assert c.patch("/api/admin/user/newbie", json={"name": "Newbie"}).status_code == 200
         # cannot make admins, touch admins or change their own role
         assert c.patch("/api/admin/user/newbie", json={"role": "admin"}).status_code == 403

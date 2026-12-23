@@ -106,23 +106,23 @@ def test_user_managers_stay_within_their_own_permissions(dataset_directory):
     hr = _login("sec_hrperson", role="sec_hr")
 
     # no roles with more than they have
-    r = hr.post("/api/admin/user/", json={"username": "sec_sock", "password": "pw123", "role": "sec_big"})
+    r = hr.post("/api/admin/user/", json={"username": "sec_sock", "password": "pw123456", "role": "sec_big"})
     assert r.status_code == 403
     assert UserModel.objects(username="sec_sock").first() is None
-    assert hr.post("/api/admin/user/", json={"username": "sec_ok", "password": "pw123",
+    assert hr.post("/api/admin/user/", json={"username": "sec_ok", "password": "pw123456",
                                              "role": "sec_small"}).status_code == 200
     # no adding people to someone else's dataset
-    r = hr.post("/api/admin/users/bulk", json={"users": [{"username": "Z12345678", "password": "pw123"}],
+    r = hr.post("/api/admin/users/bulk", json={"users": [{"username": "Z12345678", "password": "pw123456"}],
                                                "datasetId": ds})
     assert r.status_code == 403
     assert "Z12345678" not in (DatasetModel.objects(id=ds).first().users or [])
     # no resetting the password of someone with more permissions
     _login("sec_bigperson", role="sec_big")
-    assert hr.patch("/api/admin/user/sec_bigperson", json={"password": "newpw1"}).status_code == 403
+    assert hr.patch("/api/admin/user/sec_bigperson", json={"password": "newpw123"}).status_code == 403
     assert hr.delete("/api/admin/user/sec_bigperson").status_code == 403
     # plain users: fine
     _login("sec_plain")
-    assert hr.patch("/api/admin/user/sec_plain", json={"password": "newpw1"}).status_code == 200
+    assert hr.patch("/api/admin/user/sec_plain", json={"password": "newpw123"}).status_code == 200
     # bad input is a 400, not a crash
     assert hr.patch("/api/admin/user/sec_plain", json={"name": None}).status_code in (200, 400)
     assert hr.get("/api/admin/users?limit=0").status_code == 200

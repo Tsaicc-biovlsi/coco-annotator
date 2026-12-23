@@ -1,5 +1,5 @@
 from flask_login import login_user, login_required, logout_user, current_user
-from ..util.passwords import hash_password, check_password, check_and_upgrade
+from ..util.passwords import hash_password, check_password, check_and_upgrade, password_error
 from flask import request
 from flask_restx import Namespace, Resource, reqparse
 
@@ -85,9 +85,9 @@ class UserPassword(Resource):
 
         if check_password(current_user.password, args.get('password')):
             new_password = args.get('new_password') or ''
-            if len(new_password) < 5:
-                return {'success': False, 'message': 'The new password needs at least 5 characters.',
-                        'code': 'too_short'}, 400
+            error = password_error(new_password)
+            if error:
+                return error
             if new_password == args.get('password'):
                 return {'success': False, 'message': 'The new password must be different.',
                         'code': 'same'}, 400
@@ -117,6 +117,9 @@ class UserRegister(Resource):
 
         if UserModel.objects(username__iexact=username).first():
             return {'success': False, 'message': 'Username already exists.'}, 400
+        error = password_error(args.get('password'))
+        if error:
+            return error
 
         user = UserModel()
         user.username = args.get('username')

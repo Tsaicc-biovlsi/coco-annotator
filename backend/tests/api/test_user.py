@@ -14,7 +14,7 @@ class TestUser:
     def test_create_first_user(self, client):
         response = client.post("/api/user/register", json={
             "username": "user",
-            "password": "pass"
+            "password": "password"
         })
         data = json.loads(response.data)
         assert data.get("success")

@@ -196,7 +196,7 @@ def test_registration_can_be_disabled(world, monkeypatch):
     assert info["allow_registration"] is False
     assert info["total_users"] >= 1
 
-    r = client.post("/api/user/register", json={"username": "intruder", "password": "pw", "name": "X"})
+    r = client.post("/api/user/register", json={"username": "intruder", "password": "intruder-pw", "name": "X"})
     assert r.status_code == 400
     assert "disabled" in r.get_json()["message"]
 

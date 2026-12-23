@@ -4,6 +4,7 @@ from flask_login import login_required, current_user
 from workers.tasks import long_task
 from config import Config
 from database import UserModel, TaskModel
+from ..util.passwords import MIN_PASSWORD_LENGTH
 
 
 api = Namespace('info', description='Software related operations')
@@ -24,7 +25,9 @@ class Info(Resource):
             },
             "login_enabled": not Config.LOGIN_DISABLED,
             "total_users": UserModel.total(),
-            "allow_registration": Config.ALLOW_REGISTRATION
+            "allow_registration": Config.ALLOW_REGISTRATION,
+            # the rule for new passwords, shown by every form that sets one
+            "password_min_length": MIN_PASSWORD_LENGTH
         }
 
 

@@ -10,11 +10,9 @@ def admin_client():
 
     client = app.test_client()
     if UserModel.objects(username="boss").first() is None:
-        if UserModel.total() == 0:
-            client.post("/api/user/register", json={"username": "boss", "password": "pw", "name": "Boss"})
-        else:
-            from webserver.util.passwords import hash_password
-            UserModel(username="boss", password=hash_password("pw"), name="Boss", is_admin=True).save()
+        # (other tests share this account and its password, set before the length rule)
+        from webserver.util.passwords import hash_password
+        UserModel(username="boss", password=hash_password("pw"), name="Boss", is_admin=True).save()
     r = client.post("/api/user/login", json={"username": "boss", "password": "pw"})
     assert r.status_code == 200, r.data
     return client
@@ -22,7 +20,7 @@ def admin_client():
 
 def test_toggle_admin(admin_client):
     c = admin_client
-    r = c.post("/api/admin/user/", json={"username": "student", "password": "pw", "name": "S", "isAdmin": True})
+    r = c.post("/api/admin/user/", json={"username": "student", "password": "student-pw", "name": "S", "isAdmin": True})
     assert r.status_code == 200, r.data
 
     r = c.patch("/api/admin/user/student", json={"isAdmin": False})
@@ -53,10 +51,10 @@ def test_share_dataset_with_member(admin_client):
     r = c.post("/api/dataset/", json={"name": "shared_ds"})
     assert r.status_code == 200, r.data
     ds = r.get_json()["id"]
-    c.post("/api/admin/user/", json={"username": "member", "password": "pw", "name": "M", "isAdmin": False})
+    c.post("/api/admin/user/", json={"username": "member", "password": "member-pw", "name": "M", "isAdmin": False})
 
     m = app.test_client()
-    assert m.post("/api/user/login", json={"username": "member", "password": "pw"}).status_code == 200
+    assert m.post("/api/user/login", json={"username": "member", "password": "member-pw"}).status_code == 200
     # not shared yet: a clean 400, not a server error
     assert m.get(f"/api/dataset/{ds}/data").status_code == 400
 

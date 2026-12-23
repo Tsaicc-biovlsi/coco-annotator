@@ -49,24 +49,24 @@ def test_first_login_must_change_password(world):
     admin = app.test_client()
     admin.post("/api/user/login", json={"username": "pwboss", "password": "pw"})
     UserModel.objects(username__in=["C11111111", "C22222222"]).delete()
-    r = admin.post("/api/admin/users/bulk", json={"users": [{"username": "C11111111", "password": "lab2026"},
+    r = admin.post("/api/admin/users/bulk", json={"users": [{"username": "C11111111", "password": "lab-2026"},
                                                            {"username": "C22222222"}]}).get_json()
     assert len(r["created"]) == 2
 
     s = app.test_client()
-    me = s.post("/api/user/login", json={"username": "C11111111", "password": "lab2026"}).get_json()["user"]
+    me = s.post("/api/user/login", json={"username": "C11111111", "password": "lab-2026"}).get_json()["user"]
     assert me["must_change_password"] is True
     assert s.get("/api/user/").get_json()["user"]["must_change_password"] is True
 
-    bad = s.post("/api/user/password", json={"password": "lab2026", "new_password": "lab2026"})
+    bad = s.post("/api/user/password", json={"password": "lab-2026", "new_password": "lab-2026"})
     assert bad.status_code == 400 and bad.get_json()["code"] == "same"
-    assert s.post("/api/user/password", json={"password": "lab2026", "new_password": "abc"}).get_json()["code"] == "too_short"
-    assert s.post("/api/user/password", json={"password": "lab2026", "new_password": "mine123"}).status_code == 200
+    assert s.post("/api/user/password", json={"password": "lab-2026", "new_password": "abc"}).get_json()["code"] == "too_short"
+    assert s.post("/api/user/password", json={"password": "lab-2026", "new_password": "mine-1234"}).status_code == 200
     assert s.get("/api/user/").get_json()["user"]["must_change_password"] is False
 
     # an admin resetting the password asks again
-    admin.patch("/api/admin/user/C11111111", json={"name": "", "password": "reset99"})
+    admin.patch("/api/admin/user/C11111111", json={"name": "", "password": "reset-999"})
     assert UserModel.objects(username="C11111111").first().must_change_password is True
     # but not for the admin's own password
-    admin.patch("/api/admin/user/pwboss", json={"name": "", "password": "newboss"})
+    admin.patch("/api/admin/user/pwboss", json={"name": "", "password": "new-boss1"})
     assert not UserModel.objects(username="pwboss").first().must_change_password

@@ -38,7 +38,7 @@ def world(dataset_directory):
     from webserver import app
     client = app.test_client()
 
-    client.post("/api/user/register", json={"username": "smoke", "password": "pw", "name": "Smoke"})
+    client.post("/api/user/register", json={"username": "smoke", "password": "smoke-password", "name": "Smoke"})
 
     r = client.post("/api/dataset/", json={"name": "smoke", "categories": ["ship", "boat"]})
     assert r.status_code == 200, r.data

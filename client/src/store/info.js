@@ -7,6 +7,8 @@ const state = {
   loginEnabled: true,
   version: "loading",
   totalUsers: 1,
+  // the server's rule for new passwords (webserver/util/passwords.py)
+  passwordMinLength: 8,
   name: "COCO Annotator",
   socket: null
 };
@@ -33,6 +35,7 @@ const mutations = {
         state.allowRegistration = data.allow_registration;
         state.loginEnabled = data.login_enabled;
         state.totalUsers = data.total_users;
+        if (data.password_min_length) state.passwordMinLength = data.password_min_length;
       })
       .catch(() => {
         state.loading = false;

@@ -1,6 +1,7 @@
 from flask_login import login_required, current_user
 from flask_restx import Namespace, Resource, reqparse
-from ..util.passwords import hash_password, check_password, check_and_upgrade
+from ..util.passwords import (hash_password, check_password, check_and_upgrade,
+                              MIN_PASSWORD_LENGTH, password_error, password_problem)
 
 import re
 import secrets
@@ -43,7 +44,7 @@ STUDENT_ID = re.compile(r'^[A-Z][0-9]{8}$')
 PASSWORD_CHARS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 
-def _new_password(length=8):
+def _new_password(length=max(8, MIN_PASSWORD_LENGTH)):
     return ''.join(secrets.choice(PASSWORD_CHARS) for _ in range(length))
 
 
@@ -184,6 +185,10 @@ class UsersBulk(Resource):
                 # the account as stored (b12345678): dataset.users is matched exactly
                 existing.append(found.username)
                 continue
+            # a password typed for the row follows the same rule as any other
+            if password and password_problem(password):
+                invalid.append({"username": username, "reason": "password"})
+                continue
 
             password = password or _new_password()
             user = UserModel(username=username, name=name or username,
@@ -229,6 +234,9 @@ class User(Resource):
 
         if UserModel.objects(username__iexact=username).first():
             return {'success': False, 'message': 'Username already exists.'}, 400
+        error = password_error(args.get('password'))
+        if error:
+            return error
 
         user = UserModel()
         user.username = args.get('username')
@@ -290,6 +298,9 @@ class Username(Resource):
         if not isinstance(password, str):
             return {"success": False, "message": "Invalid password"}, 400
         if len(password) > 0:
+            error = password_error(password)
+            if error:
+                return error
             changes.append('password')
             user.password = hash_password(password)
             # a password set by someone else: they choose their own at next login

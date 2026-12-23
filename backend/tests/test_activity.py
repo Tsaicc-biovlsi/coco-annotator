@@ -177,15 +177,15 @@ def test_admin_actions_are_logged(world):
     c.post("/api/user/login", json={"username": "logboss", "password": "pw"})
     start = ActivityModel.objects.count()
 
-    c.post("/api/admin/user/", json={"username": "LOGGED1", "password": "pw123", "name": "L"})
-    c.patch("/api/admin/user/LOGGED1", json={"name": "Logged", "password": "reset1"})
+    c.post("/api/admin/user/", json={"username": "LOGGED1", "password": "pw123456", "name": "L"})
+    c.patch("/api/admin/user/LOGGED1", json={"name": "Logged", "password": "reset123"})
     role = c.post("/api/admin/roles", json={"name": "LogRole"}).get_json()["key"]
     c.put(f"/api/admin/roles/{role}", json={"permissions": ["tasks"]})
     c.patch("/api/admin/user/LOGGED1", json={"name": "", "password": "", "role": role})
     c.post("/api/admin/users/bulk", json={"users": [{"username": "D11111111"}]})
     c.delete(f"/api/admin/roles/{role}")
     c.delete("/api/admin/user/LOGGED1")
-    c.post("/api/user/password", json={"password": "pw", "new_password": "pw999"})
+    c.post("/api/user/password", json={"password": "pw", "new_password": "pw999999"})
     TaskModel(name="old", group="t", creator="logboss", completed=True).save()
     c.delete("/api/tasks/completed")
 

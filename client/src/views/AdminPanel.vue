@@ -244,8 +244,10 @@
                   v-model="create.password"
                   class="form-control"
                   :placeholder="$t('adminPanel.password')"
+                  :minlength="passwordMinLength"
                   required
                 />
+                <div class="form-text">{{ $t('common.passwordRule', { n: passwordMinLength }) }}</div>
               </div>
               <div
                 class="mb-3"
@@ -311,8 +313,10 @@
                   type="password"
                   autocomplete="new-password"
                   class="form-control"
+                  :class="{ 'is-invalid': edit.password.length > 0 && edit.password.length < passwordMinLength }"
                   :placeholder="$t('adminPanel.leaveBlankToKeep')"
                 />
+                <div class="form-text">{{ $t('common.passwordRule', { n: passwordMinLength }) }}</div>
               </div>
               <div>
                 <label>{{ $t('roles.role') }}</label>
@@ -403,6 +407,9 @@ export default {
     isAdmin() {
       return this.$store.getters["user/isAdmin"];
     },
+    passwordMinLength() {
+      return this.$store.state.info.passwordMinLength;
+    },
     permGroups() {
       return [
         { key: "pages", label: "roles.groupPages", perms: this.permissions.filter(p => PAGES.includes(p)) },
@@ -425,7 +432,10 @@ export default {
     ...mapMutations(["addProcess", "removeProcess"]),
     error(title, error) {
       const data = (error && error.response && error.response.data) || {};
-      this.axiosReqestError(title, data.message || String(error));
+      const message = data.code === "too_short"
+        ? this.$t("common.passwordRule", { n: data.min_length || this.passwordMinLength })
+        : data.message || String(error);
+      this.axiosReqestError(title, message);
     },
     updatePage() {
       let process = "Loading users";

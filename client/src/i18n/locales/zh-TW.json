@@ -79,7 +79,6 @@
     "issues": "GitHub Issues",
     "login": "登入",
     "loginToCreate": "登入後即可建立資料集。",
-    "minimumLengthOf5Characters": "至少 5 個字元。",
     "optional": "（選填）",
     "password": "密碼",
     "questions": "如果有任何問題，請先查看 {wiki}，再到 {issues} 提問。",
@@ -141,7 +140,8 @@
     "defaultPasswordPlaceholder": "留空則每人亂數產生",
     "defaultPasswordOn": "密碼欄空白的人都用這組密碼；個別填了密碼的以個別為準。",
     "defaultPasswordOff": "密碼欄空白的人會各自產生一組亂數密碼。",
-    "readyDefault": "可建立（統一密碼）"
+    "readyDefault": "可建立（統一密碼）",
+    "shortPassword": "密碼少於 {n} 個字元"
   },
   "categories": {
     "addAKeypoint": "新增關鍵點",
@@ -187,7 +187,8 @@
   },
   "common": {
     "ago": "{time}前",
-    "createdBy": "建立者：{name}"
+    "createdBy": "建立者：{name}",
+    "passwordRule": "至少 {n} 個字元。"
   },
   "copy": {
     "invalidId": "請輸入有效的圖片 ID",
@@ -793,7 +794,6 @@
     "currentPassword": "目前密碼",
     "hello": "你好，{name}",
     "logout": "登出",
-    "minimumLengthOf5Characters": "至少 5 個字元。",
     "newPassword": "新密碼",
     "submit": "送出",
     "userSettings": "使用者設定"
@@ -1520,7 +1520,7 @@
     "problem": {
       "same": "新密碼不能跟目前密碼一樣。",
       "confirm": "兩次輸入的新密碼不一樣。",
-      "too_short": "新密碼至少要 5 個字元。"
+      "too_short": "新密碼至少要 {n} 個字元。"
     }
   },
   "tree": {

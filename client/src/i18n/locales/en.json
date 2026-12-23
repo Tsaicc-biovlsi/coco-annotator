@@ -79,7 +79,6 @@
     "issues": "issues",
     "login": "Login",
     "loginToCreate": "Login to create a datasets.",
-    "minimumLengthOf5Characters": "Minimum length of 5 characters.",
     "optional": "(Optional)",
     "password": "Password",
     "questions": "If you have any questions please checkout the {wiki} before posting {issues}.",
@@ -141,7 +140,8 @@
     "defaultPasswordPlaceholder": "empty: a random one each",
     "defaultPasswordOn": "Rows without a password get this one; a password typed in a row wins.",
     "defaultPasswordOff": "Rows without a password each get a random one.",
-    "readyDefault": "Ready (shared password)"
+    "readyDefault": "Ready (shared password)",
+    "shortPassword": "Password shorter than {n} characters"
   },
   "categories": {
     "addAKeypoint": "Add a keypoint",
@@ -187,7 +187,8 @@
   },
   "common": {
     "ago": "{time} ago",
-    "createdBy": "Created by {name}"
+    "createdBy": "Created by {name}",
+    "passwordRule": "At least {n} characters."
   },
   "copy": {
     "invalidId": "Enter a valid image ID",
@@ -659,7 +660,6 @@
     "currentPassword": "Current Password",
     "hello": "Hello, {name}",
     "logout": "Logout",
-    "minimumLengthOf5Characters": "Minimum length of 5 characters.",
     "newPassword": "New Password",
     "submit": "Submit",
     "userSettings": "User Settings"
@@ -1386,7 +1386,7 @@
     "problem": {
       "same": "The new password must be different.",
       "confirm": "The two new passwords do not match.",
-      "too_short": "The new password needs at least 5 characters."
+      "too_short": "The new password needs at least {n} characters."
     }
   },
   "tree": {

@@ -21,12 +21,14 @@
                 id="bulkUsersDefaultPw"
                 v-model="defaultPassword"
                 class="form-control form-control-sm mono pw-input"
+                :class="{ 'is-invalid': defaultPassword.trim() && defaultPassword.trim().length < passwordMinLength }"
                 :placeholder="$t('bulkUsers.defaultPasswordPlaceholder')"
                 autocomplete="off"
                 spellcheck="false"
               />
               <span class="small text-muted">
                 {{ defaultPassword.trim() ? $t('bulkUsers.defaultPasswordOn') : $t('bulkUsers.defaultPasswordOff') }}
+                {{ $t('common.passwordRule', { n: passwordMinLength }) }}
               </span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -221,10 +223,17 @@ export default {
         if (seen.has(id)) return { kind: "bad", icon: "fa-clone", text: this.$t("bulkUsers.duplicate") };
         seen.add(id);
         if (this.existing.has(id)) return { kind: "exists", icon: "fa-user", text: this.$t("bulkUsers.alreadyExists") };
+        // the password this row gets, when one is typed: the same rule as everywhere
+        const typed = row.password.trim() || this.defaultPassword.trim();
+        if (typed && typed.length < this.passwordMinLength)
+          return { kind: "bad", icon: "fa-key", text: this.$t("bulkUsers.shortPassword", { n: this.passwordMinLength }) };
         const text = row.password.trim() ? this.$t("bulkUsers.ready")
           : this.defaultPassword.trim() ? this.$t("bulkUsers.readyDefault") : this.$t("bulkUsers.readyAuto");
         return { kind: "ok", icon: "fa-check", text };
       });
+    },
+    passwordMinLength() {
+      return this.$store.state.info.passwordMinLength;
     },
     counts() {
       const c = { ok: 0, exists: 0, bad: 0 };

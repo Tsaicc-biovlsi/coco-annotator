@@ -20,7 +20,7 @@
             :class="{ 'is-invalid': next && problem === 'short', 'is-valid': next && !problem }"
             autocomplete="new-password"
           />
-          <div class="form-text">{{ $t('user.minimumLengthOf5Characters') }}</div>
+          <div class="form-text">{{ $t('common.passwordRule', { n: minLength }) }}</div>
         </div>
         <div class="mb-3">
           <label class="form-label small fw-semibold mb-1" for="forcePwConfirm">{{ $t('user.confirmPassword') }}</label>
@@ -62,9 +62,12 @@ export default {
     return { current: "", next: "", confirm: "", saving: false, message: "" };
   },
   computed: {
+    minLength() {
+      return this.$store.state.info.passwordMinLength;
+    },
     problem() {
       if (!this.current || !this.next) return "empty";
-      if (this.next.length < 5) return "short";
+      if (this.next.length < this.minLength) return "short";
       if (this.next === this.current) return "same";
       if (this.confirm !== this.next) return "confirm";
       return null;
@@ -91,7 +94,7 @@ export default {
         })
         .catch(error => {
           const data = (error.response && error.response.data) || {};
-          this.message = data.code ? this.$t("forcePassword.problem." + data.code)
+          this.message = data.code ? this.$t("forcePassword.problem." + data.code, { n: data.min_length || this.minLength })
             : /match/i.test(data.message || "") ? this.$t("forcePassword.wrongCurrent") : (data.message || String(error));
         })
         .finally(() => (this.saving = false));

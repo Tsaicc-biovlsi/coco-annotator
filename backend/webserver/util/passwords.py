@@ -1,4 +1,4 @@
-"""Password hashing that stays compatible with databases created by the
+"""The rule for new passwords, and hashing that stays compatible with databases created by the
 original coco-annotator (werkzeug < 2.3, ``method='sha256'``).
 
 Werkzeug 3 can no longer verify the old ``sha256$salt$hex`` hashes, so they
@@ -13,6 +13,27 @@ from werkzeug.security import (
 )
 
 _LEGACY_METHODS = {"sha1", "sha224", "sha256", "sha384", "sha512", "md5"}
+
+# The one rule for a new password, wherever it is set: registering, changing
+# your own, an admin creating or resetting an account, accounts made in bulk.
+# Passwords set before are not checked again (logging in never applies it).
+MIN_PASSWORD_LENGTH = 8
+
+
+def password_problem(password):
+    """Why ``password`` cannot be set as a new password (None: it can)."""
+    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+        return f"The password needs at least {MIN_PASSWORD_LENGTH} characters."
+    return None
+
+
+def password_error(password):
+    """The API's answer to a new password that breaks the rule (None: fine)."""
+    problem = password_problem(password)
+    if problem is None:
+        return None
+    return {'success': False, 'message': problem, 'code': 'too_short',
+            'min_length': MIN_PASSWORD_LENGTH}, 400
 
 
 def hash_password(password):

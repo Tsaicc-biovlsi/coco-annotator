@@ -152,9 +152,7 @@
                     class="form-control"
                     required
                   />
-                  <div class="invalid-feedback">
-                    {{ $t('auth.minimumLengthOf5Characters') }}
-                  </div>
+                  <div class="form-text">{{ $t('common.passwordRule', { n: passwordMinLength }) }}</div>
                 </div>
 
                 <div class="mb-3">
@@ -247,11 +245,15 @@ export default {
           this.increamentUserCount();
           this.$router.push(this.redirect);
         },
-        errorCallback: error =>
+        errorCallback: error => {
+          loader.hide();
+          const data = (error.response && error.response.data) || {};
           this.axiosReqestError(
             "User Registration",
-            error.response.data.message
-          )
+            data.code === "too_short" ? this.$t("common.passwordRule", { n: data.min_length || this.passwordMinLength })
+              : data.message || String(error)
+          );
+        }
       };
 
       this.register(data);
@@ -309,7 +311,7 @@ export default {
      * @returns {boolean} true if valid otherwise false
      */
     validPassword(password) {
-      return password.length > 5;
+      return password.length >= this.passwordMinLength;
     },
     /**
      * Returns classes to be applied to a username input field for validation
@@ -330,7 +332,7 @@ export default {
      * @returns {object} validation classes
      */
     inputPasswordClasses(password) {
-      let isValid = password.length > 4;
+      let isValid = this.validPassword(password);
 
       return {
         "is-invalid": !isValid && password.length != 0,
@@ -341,7 +343,7 @@ export default {
   computed: {
     registerValid() {
       if (!this.validUsername(this.registerForm.username)) return false;
-      if (this.registerForm.password.length < 5) return false;
+      if (!this.validPassword(this.registerForm.password)) return false;
       if (this.registerForm.password !== this.registerForm.confirmPassword)
         return false;
 
@@ -363,6 +365,9 @@ export default {
     },
     totalUsers() {
       return this.$store.state.info.totalUsers;
+    },
+    passwordMinLength() {
+      return this.$store.state.info.passwordMinLength;
     },
     allowRegistration() {
       return this.$store.state.info.allowRegistration;

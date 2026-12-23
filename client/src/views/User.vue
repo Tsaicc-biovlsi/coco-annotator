@@ -28,9 +28,7 @@
                 class="form-control"
                 required
               />
-              <div class="invalid-feedback">
-                {{ $t('user.minimumLengthOf5Characters') }}
-              </div>
+              <div class="form-text">{{ $t('common.passwordRule', { n: passwordMinLength }) }}</div>
             </div>
             <div class="mb-3">
               <label>{{ $t('user.confirmPassword') }}</label>
@@ -92,17 +90,19 @@ export default {
           );
         })
         .catch(error => {
+          const data = (error.response && error.response.data) || {};
           this.axiosReqestError(
             "Changing Password",
-            error.response.data.message
+            data.code === "too_short" ? this.$t("common.passwordRule", { n: data.min_length || this.passwordMinLength })
+              : data.message || String(error)
           );
         });
     },
     validPassword(password) {
-      return password.length > 5;
+      return password.length >= this.passwordMinLength;
     },
     inputPasswordClasses(password) {
-      let isValid = password.length > 4;
+      let isValid = this.validPassword(password);
 
       return {
         "is-invalid": !isValid && password.length != 0,
@@ -113,6 +113,9 @@ export default {
   computed: {
     user() {
       return this.$store.state.user.user;
+    },
+    passwordMinLength() {
+      return this.$store.state.info.passwordMinLength;
     },
     displayName() {
       if (this.user == null) return "";

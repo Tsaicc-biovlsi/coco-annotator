@@ -123,7 +123,7 @@ def test_video_stage_then_import(world, tmp_path):
 
     # another user cannot use it
     other = app.test_client()
-    other.post("/api/user/register", json={"username": "stage_other", "password": "pw", "name": "O"})
+    other.post("/api/user/register", json={"username": "stage_other", "password": "stage-other-pw", "name": "O"})
     assert other.post(f"/api/dataset/{ds}/video", data={"upload_id": info["upload_id"]},
                       content_type="multipart/form-data").status_code == 400
 
