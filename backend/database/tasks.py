@@ -42,6 +42,27 @@ class TaskModel(DynamicDocument):
         'indexes': [('completed', '-_id'), 'end_date']
     }
 
+    #: status of a task whose process ended (a restart) before it did
+    INTERRUPTED = "INTERRUPTED"
+
+    @classmethod
+    def mark_interrupted(cls, groups, statuses, note):
+        """Unfinished tasks of these groups were cut off: say so, instead of
+        "running" for ever. ``note(task)``: the line written to its log.
+        Only for a process that has just started and is the one that runs
+        them. Returns the ids marked."""
+        marked = []
+        for task in cls.objects(group__in=groups, status__in=statuses, completed__ne=True, progress__lt=100):
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            # (the status in the query: never a task something else has just changed)
+            if not cls.objects(id=task.id, status=task.status, completed__ne=True).update(
+                    set__status=cls.INTERRUPTED, set__end_date=now):
+                continue
+            task.status = cls.INTERRUPTED
+            task.warning(note(task))
+            marked.append(task.id)
+        return marked
+
     _update_every = 10
     _progress_update = 0
 

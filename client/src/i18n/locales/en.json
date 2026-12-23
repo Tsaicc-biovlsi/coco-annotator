@@ -623,7 +623,11 @@
     "notResumable": "This task cannot be continued here; start it again from the dataset if needed.",
     "older": "Load older tasks ({n} more)",
     "loadedOnly": "The search and filters look at the {n} tasks loaded; {more} older ones are not loaded yet.",
-    "keepNote": "The record of a task is removed automatically {n} days after it ended. What the task made is kept."
+    "keepNote": "The record of a task is removed automatically {n} days after it ended. What the task made is kept.",
+    "interruptedWorkerNote": "The background worker restarted while this task was running, so it stopped here.",
+    "interruptedExport": "No file was made: export again from the dataset.",
+    "interruptedImport": "What it had already imported is kept. Import the same file again for the rest; annotations already there are not added twice.",
+    "interruptedScan": "The images it had already found are kept. Scan the dataset again for the rest."
   },
   "time": {
     "day": "{n} day | {n} days",

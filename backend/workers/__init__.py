@@ -33,6 +33,9 @@ celery.conf.update(
 celery.set_default()
 celery.autodiscover_tasks(['workers.tasks'])
 
+# what an earlier worker left in the middle is marked when one starts
+from . import interrupted  # noqa: E402,F401
+
 
 if __name__ == '__main__':
     celery.start()

@@ -74,8 +74,11 @@
       </div>
       <div v-if="interrupted" class="alert alert-warning py-2 small mb-2">
         <i class="fa fa-chain-broken" />
-        {{ $t('tasks.interruptedNote') }}
-        {{ task.resumable ? $t('tasks.resumeHint') : $t('tasks.notResumable') }}
+        <template v-if="workerHint">{{ $t('tasks.interruptedWorkerNote') }} {{ $t(workerHint) }}</template>
+        <template v-else>
+          {{ $t('tasks.interruptedNote') }}
+          {{ task.resumable ? $t('tasks.resumeHint') : $t('tasks.notResumable') }}
+        </template>
       </div>
       <div class="logs">
         <div v-if="!displayLogs.length" class="log text-muted">{{ $t('tasks.noLogs') }}</div>
@@ -128,6 +131,14 @@ export default {
     /** cut off by a restart of the website: it will not go on by itself */
     interrupted() {
       return !this.completed && this.task.status === "INTERRUPTED";
+    },
+    /** what to do about an export / import / scan the worker was cut off in */
+    workerHint() {
+      return {
+        "Annotation Export": "tasks.interruptedExport",
+        "Annotation Import": "tasks.interruptedImport",
+        "Directory Image Scan": "tasks.interruptedScan"
+      }[this.task.group];
     },
     state() {
       if (this.interrupted) return "interrupted";
