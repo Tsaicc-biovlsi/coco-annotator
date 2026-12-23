@@ -44,7 +44,7 @@ RUN if [ "$SAM" = "cpu" ]; then \
     fi \
  && if [ "$SAM" != "none" ]; then \
       pip uninstall -y opencv-python opencv-python-headless \
-      && pip install "opencv-python-headless==4.*"; \
+      && pip install "$(grep -E '^opencv-python-headless==' requirements.txt)"; \
     fi
 # Ultralytics settings/cache in a writable place, no online checks
 ENV YOLO_CONFIG_DIR=/tmp/Ultralytics YOLO_OFFLINE=1
@@ -68,7 +68,7 @@ RUN if [ "$MEDIAPIPE" = "1" ]; then \
       && rm -rf /var/lib/apt/lists/* \
       && pip install -r requirements-mediapipe.txt \
       && pip uninstall -y opencv-contrib-python opencv-python opencv-python-headless \
-      && pip install "opencv-python-headless==4.*"; \
+      && pip install "$(grep -E '^opencv-python-headless==' requirements.txt)"; \
     fi
 ARG VERSION=v1.0.0
 ENV VERSION=${VERSION} DEBUG=false
