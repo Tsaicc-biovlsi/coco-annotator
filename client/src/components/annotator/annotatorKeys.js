@@ -11,3 +11,14 @@ export function emptyKeyAnswer(key, canSkip) {
   if (key === "s" && canSkip) return "skip";
   return null;
 }
+
+/**
+ * The category Space ("new annotation") adds an object to: the selected
+ * one; with none selected and a single category to choose from, that one,
+ * so a dataset with one kind of object needs no click first.
+ * Returns its index, or -1 when it is not clear which is meant.
+ */
+export function newAnnotationCategory(selectedIndex, categoryCount) {
+  if (selectedIndex != null && selectedIndex >= 0 && selectedIndex < categoryCount) return selectedIndex;
+  return categoryCount === 1 ? 0 : -1;
+}

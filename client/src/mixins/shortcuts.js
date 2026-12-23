@@ -1,4 +1,5 @@
 import { mapMutations } from "vuex";
+import { newAnnotationCategory } from "@/components/annotator/annotatorKeys";
 
 export default {
   data() {
@@ -35,9 +36,11 @@ export default {
           default: ["space"],
           name: "New Annotation",
           function: () => {
-            if (this.currentCategory) {
-              this.currentCategory.createAnnotation();
-            }
+            // the selected category, or the only one there is
+            const category = this.getCategory(
+              newAnnotationCategory(this.current.category, this.categories.length)
+            );
+            if (category) category.createAnnotation();
           }
         },
         {
