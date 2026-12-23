@@ -26,12 +26,17 @@
       {{ $t('review.approvedBy', { name: review.reviewed_by }) }}
     </div>
 
+    <!-- someone else is editing: the review is theirs to change for now -->
+    <div v-if="lockedBy" class="review-locked small mt-2">
+      <i class="fa fa-lock" /> {{ $t('review.lockedBy', { user: lockedBy }) }}
+    </div>
+
     <div class="d-flex flex-wrap gap-1 mt-2">
       <button
         v-if="canEdit && (status === 'unlabeled' || status === 'rejected')"
         type="button"
         class="btn btn-sm btn-primary"
-        :disabled="busy"
+        :disabled="busy || !!lockedBy"
         @click="act('submit')"
       >
         <i class="fa" :class="canReview ? 'fa-check' : 'fa-paper-plane'" />
@@ -42,7 +47,7 @@
           v-if="status !== 'approved'"
           type="button"
           class="btn btn-sm btn-success"
-          :disabled="busy"
+          :disabled="busy || !!lockedBy"
           @click="act('approve')"
         >
           <i class="fa fa-check" /> {{ $t('review.approve') }}
@@ -51,7 +56,7 @@
           v-if="status !== 'rejected'"
           type="button"
           class="btn btn-sm btn-outline-danger"
-          :disabled="busy"
+          :disabled="busy || !!lockedBy"
           @click="rejecting = !rejecting"
         >
           <i class="fa fa-undo" /> {{ $t('review.reject') }}
@@ -61,7 +66,7 @@
         v-if="(status === 'labeled' && canEdit) || (status === 'approved' && canReview)"
         type="button"
         class="btn btn-sm btn-outline-secondary"
-        :disabled="busy"
+        :disabled="busy || !!lockedBy"
         @click="act('reopen')"
       >
         {{ $t('review.reopen') }}
@@ -85,7 +90,7 @@
         <label class="form-check-label" for="reviewAttachView">{{ $t('review.attachView') }}</label>
       </div>
       <div class="d-flex gap-1 mt-1">
-        <button type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="act('reject', note)">
+        <button type="button" class="btn btn-sm btn-danger" :disabled="busy || !!lockedBy" @click="act('reject', note)">
           {{ $t('review.rejectConfirm') }}
         </button>
         <button type="button" class="btn btn-sm btn-link text-light" @click="rejecting = false">
@@ -127,6 +132,7 @@
 <script>
 import axios from "axios";
 import { emptyKeyAnswer } from "./annotatorKeys";
+import { reviewRefusedBy } from "./editLockRules";
 import RejectReasons from "@/components/RejectReasons.vue";
 import { withReason } from "@/libs/rejectReasons";
 
@@ -151,6 +157,9 @@ export default {
     review: { type: Object, default: () => ({}) },
     canEdit: { type: Boolean, default: false },
     canReview: { type: Boolean, default: false },
+    // who else holds the image's edit lock ("" when nobody else does):
+    // submitting, approving and rejecting wait until they are done
+    lockedBy: { type: String, default: "" },
     // the zoomed-in part of the image, {x, y, w, h} (null when not zoomed)
     getRegion: { type: Function, default: null }
   },
@@ -181,6 +190,9 @@ export default {
         // ignore
       }
     },
+    lockedBy(name) {
+      if (name) this.rejecting = false;
+    },
     imageId() {
       this.rejecting = false;
       this.note = "";
@@ -189,8 +201,21 @@ export default {
   },
   methods: {
     statusClass,
+    /** says why nothing happens while someone else is editing; true then */
+    heldBack() {
+      if (!this.lockedBy) return false;
+      this.$toastr.warning(this.$t("review.lockedBy", { user: this.lockedBy }));
+      return true;
+    },
+    /** a refusal from the server: who is editing, or its own words */
+    refused(error) {
+      const editor = reviewRefusedBy(error);
+      if (editor) return this.$toastr.warning(this.$t("review.lockedBy", { user: editor }));
+      const data = (error.response && error.response.data) || {};
+      this.$toastr.error(data.message || String(error));
+    },
     async act(action, note = null) {
-      if (this.busy) return;
+      if (this.busy || this.heldBack()) return;
       this.busy = true;
       try {
         // the latest edits are saved before submitting; not saved, not submitted
@@ -222,8 +247,7 @@ export default {
         const approvedOwn = action === "submit" && r.data.status === "approved";
         this.$toastr.success(this.$t(approvedOwn ? "review.done.selfApprove" : "review.done." + action));
       } catch (error) {
-        const data = (error.response && error.response.data) || {};
-        this.$toastr.error(data.message || String(error));
+        this.refused(error);
       } finally {
         this.busy = false;
       }
@@ -241,13 +265,14 @@ export default {
     },
     /** Y: approve (reviewers) or "done" (annotators), whichever this image offers */
     shortcutApprove() {
-      if (this.busy) return;
+      if (this.busy || this.heldBack()) return;
       if (this.canEdit && (this.status === "unlabeled" || this.status === "rejected")) this.act("submit");
       else if (this.canReview && this.status !== "unlabeled" && this.status !== "approved") this.act("approve");
       else this.$toastr.info(this.$t("review.nothingToApprove"));
     },
     /** X: open the reject box (Ctrl+Enter sends, Esc closes) */
     shortcutReject() {
+      if (this.heldBack()) return;
       if (this.busy || !this.canReview || this.status === "unlabeled" || this.status === "rejected") {
         this.$toastr.info(this.$t("review.nothingToReject"));
         return;
@@ -263,7 +288,7 @@ export default {
      * Returns "stay" to stop the move.
      */
     async submitBeforeNext() {
-      if (!this.submitOnNext || !this.canEdit || !(this.status === "unlabeled" || this.status === "rejected")) return "next";
+      if (this.lockedBy || !this.submitOnNext || !this.canEdit || !(this.status === "unlabeled" || this.status === "rejected")) return "next";
       try {
         let r = await axios.post(`/api/review/image/${this.imageId}`, { action: "submit", skip_empty: true });
         if (r.data.skipped) {
@@ -277,8 +302,7 @@ export default {
             { name: this.filename }));
         }
       } catch (error) {
-        const data = (error.response && error.response.data) || {};
-        this.$toastr.error(data.message || String(error));
+        this.refused(error);
       }
       return "next";
     },
@@ -346,6 +370,12 @@ export default {
   padding: 1px 4px;
   margin-left: 4px;
   opacity: 0.8;
+}
+.review-locked {
+  background: rgba(255, 193, 7, 0.15);
+  border-left: 3px solid #ffc107;
+  padding: 4px 6px;
+  border-radius: 3px;
 }
 .review-note {
   background: rgba(220, 53, 69, 0.15);

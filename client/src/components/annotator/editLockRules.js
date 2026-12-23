@@ -47,10 +47,11 @@ export function saveRefusedBy(error) {
  * Whether changing the annotations is blocked. ``lock``: holder (who has
  * the edit lock), you (it is ours), free (the editor we watched has left),
  * stale (someone else has had it since this page loaded the annotations),
- * reloading (loading them again), canEdit (may edit the dataset at all).
+ * reloading (loading them again), checking (the connection dropped and who
+ * has the lock now is not known yet), canEdit (may edit the dataset at all).
  */
 export function editingBlocked(lock) {
-  if (lock.reloading || lock.stale || lock.free) return true;
+  if (lock.checking || lock.reloading || lock.stale || lock.free) return true;
   if (lock.holder && !lock.you) return true;
   // may edit but does not have the lock (given up when idle, not yet back)
   return !!lock.canEdit && !lock.you;
@@ -61,7 +62,7 @@ export function editingBlocked(lock) {
  * shows may be older than what they saved.
  */
 export function savingBlocked(lock) {
-  if (lock.reloading || lock.stale || lock.free) return true;
+  if (lock.checking || lock.reloading || lock.stale || lock.free) return true;
   return !!lock.holder && !lock.you;
 }
 
@@ -106,3 +107,24 @@ export function panelInputBlocked({ type, key, inPanel, viewOk, control }) {
   }
   return true;
 }
+
+/**
+ * Whether the edit lock we have just been given was someone else's since we
+ * last had it, so that the annotations must be loaded again before anything
+ * is edited. gen: the lock's generation the server reports (it goes up each
+ * time the lock goes to another person); knownGen: the one this page last
+ * held the lock at; recheck: this is the answer asked for after the
+ * connection came back. Without both numbers nothing can be told: after a
+ * dropped connection that counts as changed, otherwise not.
+ */
+export function lockHandover({ you, gen, knownGen, recheck }) {
+  if (!you) return false;
+  if (gen != null && knownGen != null) return gen !== knownGen;
+  return !!recheck;
+}
+
+/**
+ * Who else is editing, from a review action the server refused for that
+ * reason (409 with their name), or null. The same answer as a refused save.
+ */
+export const reviewRefusedBy = saveRefusedBy;

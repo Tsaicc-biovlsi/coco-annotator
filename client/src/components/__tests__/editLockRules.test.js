@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { heartbeatDue, HEARTBEAT_MS, idleStep, IDLE_MS, saveRefusedBy,
-  editingBlocked, savingBlocked, shortcutAllowed, panelInputBlocked } from "../annotator/editLockRules";
+  editingBlocked, savingBlocked, shortcutAllowed, panelInputBlocked, lockHandover, reviewRefusedBy } from "../annotator/editLockRules";
 
 const T = 1000000;
 
@@ -154,5 +154,48 @@ describe("the side panels while read-only", () => {
     expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "n" })).toBe(false);
     expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "Escape", control: true })).toBe(false);
     expect(panelInputBlocked({ ...inPanel, type: "keydown", key: "Tab", control: true })).toBe(false);
+  });
+});
+
+describe("after the connection dropped and came back", () => {
+  const mine = { holder: "me", you: true, free: false, stale: false, reloading: false, canEdit: true };
+
+  it("nothing is edited or saved until the server has said who holds the lock", () => {
+    expect(editingBlocked(mine)).toBe(false);
+    expect(savingBlocked(mine)).toBe(false);
+    expect(editingBlocked({ ...mine, checking: true })).toBe(true);
+    expect(savingBlocked({ ...mine, checking: true })).toBe(true);
+  });
+
+  it("the same generation: nobody else had the lock, the page goes on", () => {
+    expect(lockHandover({ you: true, gen: 7, knownGen: 7, recheck: true })).toBe(false);
+  });
+
+  it("another generation: someone else edited, load again first", () => {
+    expect(lockHandover({ you: true, gen: 9, knownGen: 7, recheck: true })).toBe(true);
+    // also when the page only was idle and never noticed
+    expect(lockHandover({ you: true, gen: 9, knownGen: 7, recheck: false })).toBe(true);
+  });
+
+  it("cannot be told: counts as changed after a dropped connection only", () => {
+    expect(lockHandover({ you: true, gen: null, knownGen: 7, recheck: true })).toBe(true);
+    expect(lockHandover({ you: true, gen: 7, knownGen: null, recheck: true })).toBe(true);
+    expect(lockHandover({ you: true, gen: undefined, knownGen: null, recheck: false })).toBe(false);
+    expect(lockHandover({ you: true, gen: 7, knownGen: null, recheck: false })).toBe(false);
+  });
+
+  it("not ours: nothing to load for (the page is read-only)", () => {
+    expect(lockHandover({ you: false, gen: 9, knownGen: 7, recheck: true })).toBe(false);
+  });
+});
+
+describe("a review action refused because someone else is editing", () => {
+  it("gives their name", () => {
+    expect(reviewRefusedBy({ response: { status: 409, data: { locked_by: "amy", code: "locked" } } })).toBe("amy");
+  });
+
+  it("is not any other refusal", () => {
+    expect(reviewRefusedBy({ response: { status: 403, data: { message: "Only reviewers" } } })).toBe(null);
+    expect(reviewRefusedBy(new Error("network"))).toBe(null);
   });
 });

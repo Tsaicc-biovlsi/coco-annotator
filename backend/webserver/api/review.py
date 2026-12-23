@@ -183,6 +183,18 @@ class ImageStatus(Resource):
                 return {'message': 'image_ids must be a list of numbers'}, 400
             images = list(ImageModel.objects(id__in=ids, dataset_id=dataset.id, deleted=False))
 
+        # someone else is editing an image right now: its review does not
+        # change under them (whoever holds the edit lock is not held back)
+        from .. import edit_lock
+        locked = [(i, edit_lock.other_holder(i, current_user.username)) for i in images]
+        locked = [{'id': i.id, 'file_name': i.file_name, 'locked_by': who} for i, who in locked if who]
+        if locked and not args.get('image_ids'):
+            who = locked[0]['locked_by']
+            return {'success': False, 'code': 'locked', 'locked_by': who,
+                    'message': f'{who} is editing this image'}, 409
+        busy = {row['id'] for row in locked}
+        images = [i for i in images if i.id not in busy]
+
         count, error = change_status(images, dataset, args['action'], args.get('note'),
                                      args.get('regions'))
         if error:
@@ -196,7 +208,7 @@ class ImageStatus(Resource):
             ImageModel.objects(id__in=[i.id for i in images]).update(set__confirmed_empty=False)
         if count:
             from ..util import activity
-            single = len(images) == 1
+            single = len(images) == 1 and not locked
             activity.record('review', current_user, dataset_id=dataset.id,
                             image_id=images[0].id if single else None, counts={'images': count},
                             detail={'review_action': 'self_approve' if args['action'] == 'submit'
@@ -206,7 +218,7 @@ class ImageStatus(Resource):
                                     'file_name': images[0].file_name if single else None},
                             text=" ".join(i.file_name for i in images[:50]))
         image.reload()
-        return {'success': True, 'count': count, **image_review_info(image)}
+        return {'success': True, 'count': count, 'locked': locked, **image_review_info(image)}
 
 
 def image_folder(dataset, path):

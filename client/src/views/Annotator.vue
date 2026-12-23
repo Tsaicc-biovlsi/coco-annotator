@@ -126,6 +126,7 @@
         :review="review"
         :can-edit="!!(permissions.dataset && permissions.dataset.edit)"
         :can-review="!!(permissions.dataset && permissions.dataset.review)"
+        :locked-by="readonlyLock ? editLock.holder : ''"
         @before-submit="done => save(() => done(true), { onError: () => done(false) })"
         :get-region="zoomedRegion"
         @updated="review = $event"
@@ -331,7 +332,10 @@
       </span>
     </div>
 
-    <div v-if="lockStale && editLock.you" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
+    <div v-if="lockChecking" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
+      <span><i class="fa fa-plug" /> {{ $t('annotator.lockChecking') }}</span>
+    </div>
+    <div v-else-if="lockStale && editLock.you" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
       <span><i class="fa fa-refresh fa-spin" /> {{ $t('annotator.lockReloading') }}</span>
     </div>
     <div v-else-if="readonlyLock || editLock.free" class="fixed-bottom alert alert-warning edit-lock-banner" role="alert">
@@ -390,7 +394,8 @@ import Hammer from "hammerjs";
 import toastrs from "@/mixins/toastrs";
 import shortcuts from "@/mixins/shortcuts";
 import {
-  heartbeatDue, idleStep, saveRefusedBy, editingBlocked, savingBlocked, panelInputBlocked, BLOCKED_INPUT_EVENTS
+  heartbeatDue, idleStep, saveRefusedBy, editingBlocked, savingBlocked, panelInputBlocked, BLOCKED_INPUT_EVENTS,
+  lockHandover
 } from "@/components/annotator/editLockRules";
 import { editGuard } from "@/components/annotator/editGuard";
 
@@ -581,7 +586,10 @@ export default {
       },
       hammer: null,
       annotating: [],
-      editLock: { holder: null, you: true, canForce: false, free: false },
+      // gen: the lock's generation when this page last held it (editLockRules.lockHandover)
+      editLock: { holder: null, you: true, canForce: false, free: false, gen: null },
+      // the connection dropped: who has the lock is not known until the server says
+      lockChecking: false,
       // someone else has had the lock since this page loaded the annotations:
       // what is shown may be out of date and must be loaded again before
       // editing (lockReloading: that load is running)
@@ -1907,11 +1915,29 @@ export default {
       if (!payload || payload.image_id !== this.image.id) return;
       const wasReadonly = this.readonlyLock;
       const wasMine = this.editLock.you && this.editLock.holder;
+      // an answer to our own question (not what everyone on the image is told)
+      const answer = payload.you != null;
+      const recheck = this.lockChecking;
       this.editLock.holder = payload.holder || null;
-      if (payload.you != null) this.editLock.you = !!payload.you;
+      if (answer) this.editLock.you = !!payload.you;
       else if (this.user) this.editLock.you = payload.holder === this.user.username;
       if (payload.can_force != null) this.editLock.canForce = !!payload.can_force;
-      if (wasMine && this.readonlyLock) {
+      // ours, but someone else had it since we last did (while this page was
+      // idle or its connection was down): what it shows is out of date
+      const mine = this.editLock.you && !!this.editLock.holder;
+      const handover = lockHandover({ you: mine, gen: payload.gen, knownGen: this.editLock.gen, recheck: recheck && answer });
+      if (mine && payload.gen != null) this.editLock.gen = payload.gen;
+      if (answer && recheck) {
+        this.lockChecking = false;
+        clearTimeout(this.lockRecheckTimer);
+      }
+      if (handover) this.lockStale = true;
+      if (recheck && (handover || (wasMine && this.readonlyLock))) {
+        // back from a dropped connection to a lock that changed hands
+        this.$toastr.warning(this.readonlyLock
+          ? this.$t("annotator.reconnectTaken", { user: this.editLock.holder })
+          : this.$t("annotator.reconnectDiscarded"), "", { timeOut: 12000 });
+      } else if (wasMine && this.readonlyLock) {
         this.$toastr.warning(this.$t("annotator.lockTaken", { user: this.editLock.holder }));
       } else if (wasReadonly && !this.editLock.holder) {
         this.editLock.free = true;
@@ -1976,6 +2002,19 @@ export default {
     },
     onBlockedTouch(e) {
       if (this.editBlocked) e.stopImmediatePropagation();   // (a touch draws nothing either)
+    },
+    /**
+     * The connection is back: until the server has said who holds the edit
+     * lock now, nothing is edited or saved (lockChecking). applyEditLock
+     * then goes on, loads again when the lock changed hands meanwhile.
+     */
+    recheckLock() {
+      clearTimeout(this.lockRecheckTimer);
+      if (!this.lockChecking || this.image.id == null || !this.$socket.connected) return;
+      // (a page that stopped for idleness asks when it is worked on again)
+      if (!(this.idleWatch && this.idleWatch.paused)) this.requestEditLock();
+      // no answer: ask again
+      this.lockRecheckTimer = setTimeout(this.recheckLock, 5000);
     },
     requestEditLock(force = false) {
       this.$socket.emit("annotating",
@@ -2124,6 +2163,7 @@ export default {
         free: this.editLock.free,
         stale: this.lockStale,
         reloading: this.lockReloading,
+        checking: this.lockChecking,
         // someone who may only look at the dataset never has the lock
         canEdit: !(this.permissions.dataset && this.permissions.dataset.edit === false)
       };
@@ -2240,6 +2280,13 @@ export default {
     }
   },
   sockets: {
+    // the connection dropped (the server lets our edit lock go) and came back
+    disconnect() {
+      if (this.image.id != null) this.lockChecking = true;
+    },
+    connect() {
+      this.recheckLock();
+    },
     edit_lock(data) {
       this.applyEditLock(data);
     },
@@ -2317,6 +2364,7 @@ export default {
     BLOCKED_INPUT_EVENTS.forEach(name => document.removeEventListener(name, this.onBlockedInput, true));
     if (this.$refs.frame) this.$refs.frame.removeEventListener("touchstart", this.onBlockedTouch, { capture: true });
     clearTimeout(this.lockReloadRetry);
+    clearTimeout(this.lockRecheckTimer);
     editGuard.blocked = false;
     this.stopIdleWatch();
     if (this.hammer) this.hammer.destroy();

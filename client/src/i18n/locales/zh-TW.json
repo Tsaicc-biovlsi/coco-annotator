@@ -71,7 +71,10 @@
     "lockAcquired": "你已取得編輯權。",
     "saveRefused": "{user} 正在編輯這張圖片，你剛才的修改沒有存檔。已切換成唯讀模式。",
     "lockReloading": "正在載入最新的標註，載入完成後才能編輯…",
-    "reloadFailed": "無法載入最新的標註，稍後會再試一次…"
+    "reloadFailed": "無法載入最新的標註，稍後會再試一次…",
+    "lockChecking": "連線中斷了，正在確認這張圖片目前由誰編輯；確認完成前不能編輯也不能存檔…",
+    "reconnectDiscarded": "連線中斷期間，這張圖片的編輯權換過人（或無法確認）。正在載入最新的標註；斷線前還沒存到的修改已被捨棄。",
+    "reconnectTaken": "連線中斷期間，{user} 開始編輯這張圖片。你現在是唯讀模式；斷線前還沒存到的修改已被捨棄。"
   },
   "auth": {
     "confirmPassword": "確認密碼",
@@ -1044,7 +1047,8 @@
     "emptyText": "「{name}」沒有任何標註。確定圖上沒有要標的物件（背景圖）嗎？確認後會送審，統計的「可能的問題」也不會再把它列為沒標註的圖。",
     "emptyYes": "是，空白送審",
     "emptyStay": "不是，回去標",
-    "emptySkip": "先跳過"
+    "emptySkip": "先跳過",
+    "lockedBy": "{user} 正在編輯這張圖片，等對方結束後才能送審、通過或退回。"
   },
   "imageClass": {
     "title": "整張圖類別",
@@ -1631,7 +1635,8 @@
     "syncZoom": "同步縮放",
     "syncHint": "開：滾輪縮放、拖曳移動時這頁所有圖片一起變（按住 Shift 只動這一張）；關：只動游標所在那張（Shift 一起動）",
     "only": "只看：",
-    "inImages": "出現在 {n} 張圖"
+    "inImages": "出現在 {n} 張圖",
+    "lockedSkipped": "有 {n} 張圖片維持原狀：{users} 正在編輯。"
   },
   "rejectReasons": {
     "defaults": "類別標錯\n框不完整或太大\n有漏標\n多標了不該標的",

@@ -111,7 +111,8 @@ def _presence(image_id, dataset_id, active):
 
 
 def _emit_lock(image_id):
-    payload = {'image_id': image_id, 'holder': edit_lock.holder(image_id)}
+    payload = {'image_id': image_id, 'holder': edit_lock.holder(image_id),
+               'gen': edit_lock.generation(image_id)}
     emit('edit_lock', payload, room=image_id)
     return payload
 
@@ -152,7 +153,8 @@ def edit_lock_touch(data):
         LOCK_SESSIONS[request.sid] = (current_user.username, image_id)
         if before != lock_holder:
             _emit_lock(image_id)   # (it was free: the others learn it is taken)
-    return {'image_id': image_id, 'holder': lock_holder, 'you': acquired, 'can_force': _can_force(image)}
+    return {'image_id': image_id, 'holder': lock_holder, 'you': acquired, 'can_force': _can_force(image),
+            'gen': edit_lock.generation(image_id)}
 
 
 def _held_image():
@@ -277,7 +279,7 @@ def annotating(data):
                 _presence(image_id, image.dataset_id, True)
             return payload
         return {'image_id': image_id, 'holder': edit_lock.holder(image_id),
-                'you': False, 'can_force': False}
+                'you': False, 'can_force': False, 'gen': edit_lock.generation(image_id)}
     else:
         # idle (no input for a while, tab hidden): the time stops, but the
         # page keeps getting the image's live updates. A tab that was only

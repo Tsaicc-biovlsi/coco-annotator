@@ -364,3 +364,171 @@ def test_taking_over_after_the_editor_left_gets_their_saved_work(dataset_directo
         assert note_of(member) == "the editor's work"
         s_member.emit("annotating", {"image_id": image_id, "active": False})
     assert edit_lock.holder(image_id) is None
+
+
+# ------------------------------------------- review while someone edits
+
+def _review(client, image_id, action, **body):
+    return client.post(f"/api/review/image/{image_id}", json={"action": action, **body})
+
+
+def _status(image_id):
+    from database import ImageModel
+    return ImageModel.objects(id=image_id).first().status or "unlabeled"
+
+
+def test_nobody_else_changes_the_review_while_someone_edits(dataset_directory):
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_r")
+    member = _login("lock_rmem")
+    assert edit_lock.acquire(image_id, "lock_rmem")[0]
+
+    # the owner (a reviewer) can neither approve, reject, submit nor reopen it
+    for action in ("approve", "reject", "submit", "reopen"):
+        r = _review(owner, image_id, action, note="x")
+        assert r.status_code == 409, (action, r.data)
+        body = r.get_json()
+        assert body["locked_by"] == "lock_rmem" and body["code"] == "locked"
+    assert _status(image_id) == "unlabeled"
+
+    # whoever holds the lock is not held back
+    r = _review(member, image_id, "submit")
+    assert r.status_code == 200 and r.get_json()["count"] == 1
+    assert _status(image_id) == "labeled"
+
+    # the editor left: the reviewer can decide
+    edit_lock.release(image_id, "lock_rmem")
+    r = _review(owner, image_id, "approve")
+    assert r.status_code == 200 and r.get_json()["locked"] == []
+    assert _status(image_id) == "approved"
+
+
+def test_the_holder_reviews_their_own_image(dataset_directory):
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_s")
+    assert edit_lock.acquire(image_id, "lock_sown")[0]
+    assert _review(owner, image_id, "submit").status_code == 200
+    assert _review(owner, image_id, "reject", note="again").status_code == 200
+    assert _status(image_id) == "rejected"
+    edit_lock.release(image_id, "lock_sown")
+
+
+def test_an_abandoned_lock_does_not_hold_reviews_back(dataset_directory):
+    """A lock its holder left without a word (a crash) is not "editing"."""
+    from database import ImageModel
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_t")
+    _login("lock_tmem")
+    ImageModel.objects(id=image_id).update(set__status="labeled")
+    assert edit_lock.acquire(image_id, "lock_tmem")[0]
+    _age_lock(image_id, 14)
+    assert edit_lock.held_by_other(image_id, "lock_town") == "lock_tmem"
+    assert _review(owner, image_id, "approve").status_code == 409
+    _age_lock(image_id, 16)
+    assert edit_lock.held_by_other(image_id, "lock_town") is None
+    assert edit_lock.held_by_other(image_id, "lock_tmem") is None
+    assert _review(owner, image_id, "approve").status_code == 200
+    assert _status(image_id) == "approved"
+    edit_lock.release(image_id, "lock_tmem")
+
+
+def test_approving_many_skips_the_ones_being_edited(dataset_directory):
+    from PIL import Image
+    from database import ImageModel
+    from webserver import edit_lock
+    owner, ds, first = _setup(dataset_directory, "lock_u")
+    _login("lock_umem")
+    Image.new("RGB", (64, 48), (90, 80, 20)).save(os.path.join(dataset_directory, "lock_u", "p1.jpg"))
+    assert owner.get(f"/api/dataset/{ds}/scan").status_code == 200
+    ids = sorted(i.id for i in ImageModel.objects(dataset_id=ds, deleted=False))
+    assert len(ids) == 2
+    ImageModel.objects(id__in=ids).update(set__status="labeled")
+    assert edit_lock.acquire(ids[1], "lock_umem")[0]
+
+    r = _review(owner, ids[0], "approve", image_ids=ids)
+    body = r.get_json()
+    assert r.status_code == 200 and body["count"] == 1
+    assert [(x["id"], x["locked_by"]) for x in body["locked"]] == [(ids[1], "lock_umem")]
+    assert _status(ids[0]) == "approved" and _status(ids[1]) == "labeled"
+    edit_lock.release(ids[1], "lock_umem")
+
+
+# ------------------------------------------- the lock's generation
+
+def test_generation_goes_up_only_when_the_lock_changes_hands(dataset_directory):
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_v")
+    start = edit_lock.generation(image_id)
+    assert edit_lock.acquire(image_id, "lock_vown")[0]
+    mine = edit_lock.generation(image_id)
+    assert mine == start + 1
+    # the same person again (another tab, back from idle, a renewal, a refused attempt)
+    edit_lock.acquire(image_id, "lock_vown")
+    edit_lock.touch(image_id, "lock_vown")
+    assert not edit_lock.acquire(image_id, "lock_vmem")[0]
+    edit_lock.release(image_id, "lock_vown")
+    edit_lock.acquire(image_id, "lock_vown")
+    assert edit_lock.generation(image_id) == mine
+    # someone else had it in between
+    edit_lock.release(image_id, "lock_vown")
+    assert edit_lock.acquire(image_id, "lock_vmem")[0]
+    edit_lock.release(image_id, "lock_vmem")
+    assert edit_lock.acquire(image_id, "lock_vown")[0]
+    assert edit_lock.generation(image_id) == mine + 2
+    # a forced take-over is a change of hands too
+    assert edit_lock.acquire(image_id, "lock_vmem", force=True)[0]
+    assert edit_lock.generation(image_id) == mine + 3
+    edit_lock.release(image_id, "lock_vmem")
+
+
+def test_reconnecting_tells_whether_someone_else_edited_meanwhile(dataset_directory):
+    """A page whose connection dropped asks again when it is back: the same
+    generation means nobody else had the lock; another one, that the
+    annotations must be loaded again."""
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_w")
+    member = _login("lock_wmem")
+
+    with _sockets(owner) as (s_owner,):
+        first = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert first["you"] is True and isinstance(first["gen"], int)
+        assert s_owner.emit("edit_lock_touch", {"image_id": image_id}, callback=True)["gen"] == first["gen"]
+        s_owner.disconnect()                       # the connection drops: the lock goes
+    assert edit_lock.holder(image_id) is None
+
+    # back before anyone else came: the same generation, the page goes on
+    with _sockets(owner) as (s_owner,):
+        again = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert again["you"] is True and again["gen"] == first["gen"]
+        s_owner.disconnect()
+
+    # someone else edits while the first page is away
+    with _sockets(member) as (s_member,):
+        theirs = s_member.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert theirs["you"] is True and theirs["gen"] == first["gen"] + 1
+        # (the first page comes back while they are at it: read-only, and it knows)
+        with _sockets(owner) as (s_owner,):
+            got = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+            assert got["you"] is False and got["holder"] == "lock_wmem" and got["gen"] == theirs["gen"]
+            s_owner.disconnect()
+        s_member.emit("annotating", {"image_id": image_id, "active": False})
+
+    # back after they left: the lock is ours again, but not the same generation
+    with _sockets(owner) as (s_owner,):
+        back = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        assert back["you"] is True and back["gen"] == first["gen"] + 2
+        s_owner.emit("annotating", {"image_id": image_id, "active": False})
+
+
+def test_everyone_on_the_image_is_told_the_generation(dataset_directory):
+    owner, ds, image_id = _setup(dataset_directory, "lock_x")
+    member = _login("lock_xmem")
+    with _sockets(owner, member) as (s_owner, s_member):
+        s_member.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        s_member.get_received()
+        s_member.emit("annotating", {"image_id": image_id, "active": False, "idle": True})
+        got = s_owner.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
+        told = [m["args"][0] for m in s_member.get_received() if m["name"] == "edit_lock"]
+        assert told and told[-1]["holder"] == "lock_xown" and told[-1]["gen"] == got["gen"]
+        s_owner.emit("annotating", {"image_id": image_id, "active": False})
+        s_member.emit("annotating", {"image_id": image_id, "active": False})

@@ -10,6 +10,12 @@ release it through the annotating socket events in sockets.py.
 While its holder works the lock is kept fresh: every successful save and a
 heartbeat from the page (about once a minute while there is input) renew its
 time, so however long the editing goes on it never looks abandoned.
+
+Each time the lock goes to someone other than its last holder the image's
+"generation" (edit_lock_gen) goes up by one. A page remembers the generation
+it got the lock at; when it gets the lock again (after being idle, or after
+its connection dropped) and the generation is another one, somebody else has
+edited in between and the page must load the annotations again first.
 """
 import datetime
 
@@ -45,8 +51,35 @@ def acquire(image_id, username, force=False):
         updated = ImageModel.objects(Q(id=image_id) & free).update(
             set__edit_lock_user=username, set__edit_lock_at=now)
     if updated:
+        # someone other than the last holder: a new generation
+        ImageModel.objects(id=image_id, edit_lock_last__ne=username).update(
+            set__edit_lock_last=username, inc__edit_lock_gen=1)
         return True, username
     return False, holder(image_id)
+
+
+def generation(image_id):
+    """How many times the lock has changed hands (see the top of this file)."""
+    image = ImageModel.objects(id=image_id).only('edit_lock_gen').first()
+    return int(getattr(image, 'edit_lock_gen', 0) or 0) if image else 0
+
+
+def held_by_other(image_id, username):
+    """Who else is editing the image right now (None: nobody; a lock its
+    holder abandoned long ago does not count)."""
+    image = ImageModel.objects(id=image_id).only('edit_lock_user', 'edit_lock_at').first()
+    return other_holder(image, username)
+
+
+def other_holder(image, username):
+    """held_by_other() for an image already loaded."""
+    name = (getattr(image, 'edit_lock_user', None) or None) if image else None
+    if not name or name == username:
+        return None
+    at = getattr(image, 'edit_lock_at', None)
+    if at is not None and at < _now() - STALE_AFTER:
+        return None
+    return name
 
 
 def release(image_id, username):

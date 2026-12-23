@@ -71,7 +71,10 @@
     "lockAcquired": "You now have editing rights.",
     "saveRefused": "{user} is editing this image, so your changes were not saved. You are now in read-only mode.",
     "lockReloading": "Loading the latest annotations before you can edit…",
-    "reloadFailed": "Could not load the latest annotations. Trying again…"
+    "reloadFailed": "Could not load the latest annotations. Trying again…",
+    "lockChecking": "The connection dropped. Checking who is editing this image; until then nothing can be edited or saved…",
+    "reconnectDiscarded": "While the connection was down someone else edited this image (or it could not be told). The latest annotations are being loaded; changes you had not saved before the connection dropped are discarded.",
+    "reconnectTaken": "While the connection was down {user} started editing this image. You are read-only now; changes you had not saved before the connection dropped are discarded."
   },
   "auth": {
     "confirmPassword": "Confirm Password",
@@ -910,7 +913,8 @@
     "emptyText": "\"{name}\" has no annotations. Is there really nothing to annotate (a background image)? Confirming submits it, and the statistics stop listing it as not annotated.",
     "emptyYes": "Yes, submit as empty",
     "emptyStay": "No, keep annotating",
-    "emptySkip": "Skip for now"
+    "emptySkip": "Skip for now",
+    "lockedBy": "{user} is editing this image: it cannot be submitted, approved or rejected until they are done."
   },
   "imageClass": {
     "title": "Image class",
@@ -1497,7 +1501,8 @@
     "syncZoom": "Zoom together",
     "syncHint": "On: wheel and drag move every image on the page (Shift: only this one); off: only this one (Shift: all)",
     "only": "Only:",
-    "inImages": "on {n} images"
+    "inImages": "on {n} images",
+    "lockedSkipped": "{n} images were left as they are: {users} is editing them right now."
   },
   "rejectReasons": {
     "defaults": "Wrong category\nBox incomplete or too big\nSomething not labeled\nLabeled something that should not be",

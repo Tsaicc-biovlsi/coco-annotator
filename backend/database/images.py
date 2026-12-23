@@ -76,6 +76,9 @@ class ImageModel(DynamicDocument):
     # Soft edit lock: username currently allowed to edit ('' = free)
     edit_lock_user = StringField(default='')
     edit_lock_at = DateTimeField()
+    # who had the lock last, and how many times it has changed hands (edit_lock.py)
+    edit_lock_last = StringField(default='')
+    edit_lock_gen = IntField(default=0)
     num_annotations = IntField(default=0)
     
     thumbnail_url = StringField()

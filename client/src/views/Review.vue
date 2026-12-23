@@ -301,6 +301,7 @@ import { modalOpen } from "@/libs/modal";
 import { pathLabel } from "@/libs/parents";
 import RejectReasons from "@/components/RejectReasons.vue";
 import { withReason } from "@/libs/rejectReasons";
+import { reviewRefusedBy } from "@/components/annotator/editLockRules";
 
 const GRIDS = [1, 2, 3, 4];
 const GRID_KEY = "review/quickGrid";
@@ -812,7 +813,10 @@ export default {
         this.rejecting = null;
         this.afterDecision();
       } catch (e) {
-        this.$toastr.error((e.response && e.response.data.message) || String(e));
+        // someone is editing that image right now: decide when they are done
+        const editor = reviewRefusedBy(e);
+        if (editor) this.$toastr.warning(this.$t("review.lockedBy", { user: editor }));
+        else this.$toastr.error((e.response && e.response.data.message) || String(e));
       } finally {
         this.busy = false;
       }
@@ -822,11 +826,18 @@ export default {
       if (!ids.length || this.busy) return;
       this.busy = true;
       try {
-        await axios.post(`/api/review/image/${ids[0]}`, { action: "approve", image_ids: ids });
+        const r = await axios.post(`/api/review/image/${ids[0]}`, { action: "approve", image_ids: ids });
+        // images someone is editing right now were left as they are
+        const locked = (r.data && r.data.locked) || [];
+        const skipped = new Set(locked.map(l => l.id));
         const decided = { ...this.decided };
-        ids.forEach(id => (decided[id] = "approved"));
+        ids.filter(id => !skipped.has(id)).forEach(id => (decided[id] = "approved"));
         this.decided = decided;
-        this.$toastr.success(this.$t("quickReview.approvedN", { n: ids.length }));
+        if (ids.length > locked.length) this.$toastr.success(this.$t("quickReview.approvedN", { n: ids.length - locked.length }));
+        if (locked.length) {
+          this.$toastr.warning(this.$t("quickReview.lockedSkipped",
+            { n: locked.length, users: [...new Set(locked.map(l => l.locked_by))].join("、") }), "", { timeOut: 10000 });
+        }
         this.afterDecision();
       } catch (e) {
         this.$toastr.error((e.response && e.response.data.message) || String(e));
