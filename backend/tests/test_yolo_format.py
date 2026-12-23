@@ -473,7 +473,8 @@ def test_api_export_with_augmentation(yolo_world):
             h, w = pic.shape
             label = zf.read(n.replace("/images/", "/labels/").rsplit(".", 1)[0] + ".txt").decode().split()
             cls, cx, cy, bw, bh = int(label[0]), *map(float, label[1:5])
-            ys, xs = np.where(pic > (int(pic.max()) + int(pic.min())) / 2)  # (colour changes move both)
+            # (colour changes move both ends; nearer to white: the grey that fills a rotated picture is no box)
+            ys, xs = np.where(pic > (3 * int(pic.max()) + int(pic.min())) / 4)
             # the label box is where the white box is (within a couple of pixels)
             assert abs(xs.min() - (cx - bw / 2) * w) < 3 and abs(xs.max() + 1 - (cx + bw / 2) * w) < 3, n
             assert abs(ys.min() - (cy - bh / 2) * h) < 3 and abs(ys.max() + 1 - (cy + bh / 2) * h) < 3, n

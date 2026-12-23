@@ -21,7 +21,6 @@ from celery import shared_task
 from geometry import rbbox_to_polygon, rbbox_area
 from ..failures import reported
 from ..socket import create_socket
-from mongoengine import Q
 
 
 # export progress: reading the images 0-40 %, augmentation 40-85 %, writing
@@ -542,18 +541,19 @@ def import_annotations(task_id, dataset_id, coco_json, create_categories=True):
     socket = create_socket()
     with reported(task, socket, "Import",
                   kept="What it had already imported is kept (importing the file again does not add it twice)."):
-        # by the image's id in the file: the image, and the categories of what it got
-        images_id, categories_by_image = {}, {}
+        images_id = {}  # image id mapping ( file: database )
         try:
-            _import_annotations(task, socket, dataset_id, coco_json, create_categories,
-                                images_id, categories_by_image)
-        except Exception:
-            _count_imported({i: image for i, image in images_id.items() if categories_by_image[i]},
-                            categories_by_image)
-            raise
+            _import_annotations(task, socket, dataset_id, coco_json, create_categories, images_id)
+        finally:
+            # also when it failed: what it had added until then stays
+            for found in images_id.values():
+                image = ImageModel.recount(found.id)
+                if image is not None:
+                    image.flag_thumbnail()
+        task.set_progress(100, socket=socket)
 
 
-def _import_annotations(task, socket, dataset_id, coco_json, create_categories, images_id, categories_by_image):
+def _import_annotations(task, socket, dataset_id, coco_json, create_categories, images_id):
     dataset = DatasetModel.objects.get(id=dataset_id)
 
     task.info("Beginning Import")
@@ -682,7 +682,6 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories, 
 
         task.info(f"Image {image_filename} found")
         image_model = image_model[0]
-        categories_by_image[image_id] = list()
         images_id[image_id] = image_model
 
     task.info("===== Import Annotations =====")
@@ -732,7 +731,6 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories, 
         try:
             image_model = images_id[image_id]
             category_model_id = categories_id[category_id]
-            image_categories = categories_by_image[image_id]
         except KeyError:
             task.warning(
                 f"Could not find image assoicated with annotation {annotation.get('id')}")
@@ -770,46 +768,16 @@ def _import_annotations(task, socket, dataset_id, coco_json, create_categories, 
             annotation_model.source = 'import'      # statistics count these apart from people
             annotation_model.save()
             created_annotations += 1
-
-            image_categories.append(category_model_id)
         else:
             annotation_model.update(deleted=False, isbbox=isbbox)
-            image_categories.append(category_model_id)
             task.info(
                 f"Annotation already exists (i:{image_id}, c:{category_id})")
-
-    _count_imported(images_id, categories_by_image)
 
     ActivityModel.objects(task_id=task.id, action='import').update(
         set__counts={'annotations': created_annotations, 'images': len(images_id),
                      'categories': len(created_categories)},
         set__detail__new_categories=created_categories[:50],
         set__updated_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
-
-    task.set_progress(100, socket=socket)
-
-
-def _count_imported(images_id, categories_by_image):
-    """The images' own record of what they have, after an import (also one
-    that failed: what it had added until then stays)."""
-    for image_id in images_id:
-        image_model = images_id[image_id]
-        category_ids = categories_by_image[image_id]
-        all_category_ids = list(image_model.category_ids)
-        all_category_ids += category_ids
-
-        # image_id is the id in the COCO file; count by the database id
-        num_annotations = AnnotationModel.objects(
-            Q(image_id=image_model.id) & Q(deleted=False) &
-            (Q(area__gt=0) | Q(keypoints__0__exists=True))
-        ).count()
-
-        image_model.update(
-            set__annotated=True,
-            set__category_ids=list(set(all_category_ids)),
-            set__num_annotations=num_annotations,
-            set__regenerate_thumbnail=True
-        )
 
 
 __all__ = ["export_annotations", "import_annotations"]

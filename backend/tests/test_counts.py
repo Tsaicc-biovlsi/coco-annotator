@@ -217,3 +217,44 @@ def test_an_import_that_fails_half_way_leaves_right_counts(dataset_directory):
     image = _stored(image_id)
     assert (image["num_annotations"], image["annotated"], sorted(image["category_ids"])) == (1, True, sorted(cats))
     assert image["label_ids"] == [cats[1]]
+
+
+def test_an_import_counts_images_as_a_save_does(dataset_directory):
+    """The file also lists images without annotations (backgrounds, or not
+    done yet): those are not annotated because of it. What an image has
+    already stays: annotations, its class, ticks."""
+    from database import DatasetModel, ImageModel, TaskModel, recount
+    from workers.tasks import import_annotations
+    owner, first = _setup(dataset_directory, "cnt_listed")
+    loaded = _load(owner, first)
+    (a, b), ds = [c["id"] for c in loaded["categories"]], loaded["dataset"]["id"]
+    second = _second_image(owner, dataset_directory, "cnt_listed", ds)
+    images = {"gets_one": first, "only_listed": second}
+    for i, name in enumerate(("has_one", "has_a_class", "ticked", "wrong_id")):
+        images[name] = 500000 + i
+        ImageModel._get_collection().insert_one(
+            {**_stored(second), "_id": images[name], "file_name": f"{name}.jpg", "path": f"/x/cnt_listed/{name}.jpg"})
+    _annotation(owner, images["has_one"], b)
+    _before_label_ids(images["has_a_class"], [], image_class=a, annotated=True)
+    _before_label_ids(images["ticked"], [b])
+    _before_label_ids(images["wrong_id"], [90001])
+    ImageModel.objects(id__in=list(images.values())).update(regenerate_thumbnail=False)
+
+    files = {n: _stored(i)["file_name"] for n, i in images.items()}
+    numbers = {n: k for k, n in enumerate(images, 1)}
+    coco = {"images": [{"id": numbers[n], "file_name": files[n]} for n in images],
+            "categories": [{"id": 1, "name": "cnt_listed_a"}],
+            "annotations": [{"id": 1, "image_id": numbers["gets_one"], "category_id": 1, "area": 100,
+                             "bbox": [1, 1, 10, 10], "segmentation": [[1, 1, 11, 1, 11, 11, 1, 11]]}]}
+    task = TaskModel(name="import", group="Annotation Import", dataset_id=ds)
+    task.save()
+    import_annotations(task.id, ds, coco)
+    assert TaskModel.objects(id=task.id).first().completed
+
+    stored = {n: _stored(i) for n, i in images.items()}
+    assert {n: (i["num_annotations"], i["annotated"], i["category_ids"]) for n, i in stored.items()} == {
+        "gets_one": (1, True, [a]), "only_listed": (0, False, []), "has_one": (1, True, [b]),
+        "has_a_class": (0, True, []), "ticked": (0, False, [b]), "wrong_id": (0, False, [])}
+    assert stored["gets_one"]["regenerate_thumbnail"] is True
+    # so there is nothing left for the recount to put right
+    assert not [c for c in recount.survey()["changes"] if c["id"] in images.values()]
