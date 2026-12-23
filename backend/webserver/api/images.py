@@ -261,6 +261,8 @@ class ImageCopyAnnotations(Resource):
         created = image_to.copy_annotations(query, created_ids=ids)
         if created:
             from ..util import activity
+            from ..util.trash import refresh_image
+            refresh_image(image_to.id)
             activity.record('copy', current_user, dataset_id=image_to.dataset_id, image_id=image_to.id,
                             counts={'annotations': created},
                             detail={'file_name': image_to.file_name, 'from_file': image_from.file_name},

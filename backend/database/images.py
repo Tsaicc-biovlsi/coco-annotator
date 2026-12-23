@@ -324,7 +324,8 @@ class ImageModel(DynamicDocument):
 
     def copy_annotations(self, annotations, created_ids=None):
         """
-        Creates a copy of the annotations for this image
+        Creates a copy of the annotations for this image (the caller recounts
+        the image: trash.refresh_image)
         :param annotations: QuerySet of annotation models
         :param created_ids: a list that receives the ids of the copies
         :return: number of annotations
@@ -351,9 +352,6 @@ class ImageModel(DynamicDocument):
                 if created_ids is not None:
                     created_ids.append(clone.id)
 
-        if created:
-            self.update(set__annotated=True, set__regenerate_thumbnail=True,
-                        inc__num_annotations=created)
         return created
 
     @property

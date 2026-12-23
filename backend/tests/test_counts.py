@@ -135,3 +135,49 @@ def test_clearing_an_image_with_a_class_leaves_it_annotated(dataset_directory):
     assert r.status_code == 200, r.data
     image = _stored(image_id)
     assert (image["num_annotations"], image["annotated"], image["category_ids"]) == (1, True, [cat])
+
+
+# ---- copying annotations from another image
+
+def _second_image(client, dataset_directory, name, dataset_id):
+    import os
+    from PIL import Image
+    Image.new("RGB", (200, 100), (90, 10, 40)).save(os.path.join(dataset_directory, name, "p1.jpg"))
+    assert client.get(f"/api/dataset/{dataset_id}/scan").status_code == 200
+    images = client.get(f"/api/dataset/{dataset_id}/data").get_json()["images"]
+    return next(i["id"] for i in images if i["file_name"] == "p1.jpg")
+
+
+def test_copied_annotations_are_found_by_category(dataset_directory):
+    owner, source = _setup(dataset_directory, "cnt_copy")
+    loaded = _load(owner, source)
+    cats, ds = [c["id"] for c in loaded["categories"]], loaded["dataset"]["id"]
+    target = _second_image(owner, dataset_directory, "cnt_copy", ds)
+    _annotation(owner, source, cats[0])
+    _before_label_ids(target, [cats[1]])  # ticked before, and nothing drawn yet
+
+    r = owner.post(f"/api/image/copy/{source}/{target}/annotations", json={"category_ids": []})
+    assert r.status_code == 200 and r.get_json()["annotations_created"] == 1, r.data
+    image = _stored(target)
+    assert (image["num_annotations"], image["annotated"], sorted(image["category_ids"])) == (1, True, sorted(cats))
+    assert image["regenerate_thumbnail"] is True
+    assert sorted(_filtered(owner, ds, cats[0])) == sorted([source, target])
+
+    # taken back: as it was
+    r = owner.post(f"/api/image/copy/{target}/annotations/undo", json={"ids": r.get_json()["ids"]})
+    assert r.get_json() == {"removed": 1}
+    image = _stored(target)
+    assert (image["num_annotations"], image["annotated"], image["category_ids"]) == (0, False, [cats[1]])
+
+
+def test_a_copy_puts_a_wrong_count_right(dataset_directory):
+    """The copies were added to the stored number, right or wrong."""
+    owner, source = _setup(dataset_directory, "cnt_copy_wrong")
+    loaded = _load(owner, source)
+    cat, ds = loaded["categories"][0]["id"], loaded["dataset"]["id"]
+    target = _second_image(owner, dataset_directory, "cnt_copy_wrong", ds)
+    _annotation(owner, source, cat)
+    _before_label_ids(target, [], num_annotations=16)
+    r = owner.post(f"/api/image/copy/{source}/{target}/annotations", json={"category_ids": []})
+    assert r.get_json()["annotations_created"] == 1
+    assert _stored(target)["num_annotations"] == 1
