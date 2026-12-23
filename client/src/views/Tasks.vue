@@ -53,6 +53,7 @@
             :key="task.id"
             :task="task"
             @deleted="removeTask"
+            @resumed="resumed"
           />
           <div v-if="filtered.length > shownTasks.length" class="text-center py-2 border-top">
             <button type="button" class="btn btn-sm btn-link" @click="limit += 30">
@@ -100,8 +101,8 @@ export default {
       const c = { all: this.tasks.length, running: 0, done: 0, problems: 0 };
       this.tasks.forEach(t => {
         if (this.isDone(t)) c.done++;
-        else c.running++;
-        if ((t.errors || 0) > 0 || t.failed) c.problems++;
+        else if (!this.isInterrupted(t)) c.running++;
+        if (this.hasProblem(t)) c.problems++;
       });
       return c;
     },
@@ -117,16 +118,16 @@ export default {
       const q = this.search.trim().toLowerCase();
       return this.tasks
         .filter(t => {
-          if (this.filter === "running" && this.isDone(t)) return false;
+          if (this.filter === "running" && (this.isDone(t) || this.isInterrupted(t))) return false;
           if (this.filter === "done" && !this.isDone(t)) return false;
-          if (this.filter === "problems" && !((t.errors || 0) > 0 || t.failed)) return false;
+          if (this.filter === "problems" && !this.hasProblem(t)) return false;
           if (this.group && t.group !== this.group) return false;
           if (!q) return true;
           return [t.name, taskName(t.name), t.dataset_name, t.creator, String(t.id)]
             .some(v => v && String(v).toLowerCase().includes(q));
         })
-        // running first, then newest
-        .sort((a, b) => (this.isDone(a) - this.isDone(b)) || b.id - a.id);
+        // running first, then interrupted, then newest
+        .sort((a, b) => (this.rank(a) - this.rank(b)) || b.id - a.id);
     },
     shownTasks() {
       return this.filtered.slice(0, this.limit);
@@ -142,6 +143,24 @@ export default {
     ...mapMutations(["addProcess", "removeProcess"]),
     isDone(t) {
       return !!(t.completed || t.progress >= 100);
+    },
+    /** cut off by a restart of the website */
+    isInterrupted(t) {
+      return !this.isDone(t) && t.status === "INTERRUPTED";
+    },
+    hasProblem(t) {
+      return (t.errors || 0) > 0 || !!t.failed || this.isInterrupted(t);
+    },
+    rank(t) {
+      return this.isDone(t) ? 2 : this.isInterrupted(t) ? 1 : 0;
+    },
+    /** continued: it is running again */
+    resumed(id) {
+      const task = this.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.status = "PROGRESS";
+      task.resumable = false;
+      task.end_date = null;
     },
     updatePage() {
       const process = "Loading tasks";

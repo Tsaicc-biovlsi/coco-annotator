@@ -252,13 +252,20 @@ def annotate_image(image, model_name, conf=0.25, create_missing=True, user=None,
     }
 
 
+def _already_done(task_id):
+    """Images this task has made annotations on (kept or since deleted)."""
+    return set(AnnotationModel.objects(import_task=task_id).distinct('image_id'))
+
+
 def _run_dataset(task_id, dataset_id, model_name, conf, skip_annotated,
-                 create_missing, user, socket, class_map=None, in_boxes=None):
+                 create_missing, user, socket, class_map=None, in_boxes=None, resume=False):
+    """``resume``: go on with a run the server's restart cut off, skipping
+    the images it had finished."""
     task = TaskModel.objects.get(id=task_id)
     dataset = DatasetModel.objects.get(id=dataset_id)
     task.update(status="PROGRESS")
 
-    images = ImageModel.objects(dataset_id=dataset.id, deleted=False).order_by('file_name')
+    images = ImageModel.objects(dataset_id=dataset.id, deleted=False).order_by('file_name', 'id')
     if in_boxes:
         # the images with such boxes (they are annotated: skip_annotated does not apply)
         boxed = AnnotationModel.objects(dataset_id=dataset.id, category_id=int(in_boxes['category_id']),
@@ -273,13 +280,28 @@ def _run_dataset(task_id, dataset_id, model_name, conf, skip_annotated,
         images = images.filter(Q(annotated=False) | Q(num_annotations=0))
     images = list(images.only('id', 'path', 'file_name', 'category_ids', 'dataset_id'))
 
+    done_before = created_before = 0
+    if resume:
+        run = (task.metadata or {}).get('run') or {}
+        done_before = int(run.get('processed') or 0)
+        # the run goes through the images in this order: everything up to
+        # the last one it finished is done, with or without predictions
+        last = tuple(run['last']) if run.get('last') else None
+        done = _already_done(task_id)
+        images = [image for image in images
+                  if image.id not in done and (last is None or (image.file_name, image.id) > last)]
+        created_before = AnnotationModel.objects(import_task=task_id, deleted=False).count()
+        task.info(f"Continuing{' (' + user.username + ')' if user else ''}: "
+                  f"{done_before} images were done before the interruption")
+
+    total_images = done_before + len(images)
     task.info(f"Model {model_name}, confidence >= {conf}; {len(images)} images to process")
     resolver = CategoryResolver(dataset, create_missing=create_missing, user=user, class_map=class_map)
     if class_map:
         names = {c.id: c.name for c in CategoryModel.objects(id__in=[v for v in class_map.values() if v])}
         task.info("Classes: " + ", ".join(f"{k} -> {names.get(v, '?') if v else '(left out)'}"
                                           for k, v in class_map.items()))
-    total_created = 0
+    total_created = created_before
 
     try:
         for i, image in enumerate(images):
@@ -294,7 +316,10 @@ def _run_dataset(task_id, dataset_id, model_name, conf, skip_annotated,
             except Exception as e:
                 logger.exception(f"Model prediction failed for image {image.id}")
                 task.error(f"{image.file_name}: {e}")
-            task.set_progress((i + 1) * 100 / max(len(images), 1), socket=socket)
+            # where to go on from, should the server restart
+            task.update(set__metadata__run__last=[image.file_name, image.id],
+                        set__metadata__run__processed=done_before + i + 1)
+            task.set_progress((done_before + i + 1) * 100 / max(total_images, 1), socket=socket)
     finally:
         if resolver.skipped:
             task.warning("No category for classes (skipped): " + ", ".join(sorted(resolver.skipped)))
@@ -303,7 +328,7 @@ def _run_dataset(task_id, dataset_id, model_name, conf, skip_annotated,
                          + ", ".join(sorted(resolver.keypoints_mismatch)))
         task.info(f"Done: {total_created} annotations created")
         ActivityModel.objects(task_id=task_id, action='auto_annotate').update(
-            set__counts={'annotations': total_created, 'images': len(images)},
+            set__counts={'annotations': total_created, 'images': total_images},
             set__updated_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
         task.set_progress(100, socket=socket)
 
@@ -319,6 +344,15 @@ def annotate_dataset(dataset, model_name, conf=0.25, skip_annotated=True,
     )
     if user is not None:
         task.creator = user.username
+    # the settings, to go on with the same ones after an interruption (the
+    # class map as pairs: class names may hold characters a field name cannot)
+    task.metadata = {'run': {
+        'model': model_name, 'conf': conf, 'skip_annotated': bool(skip_annotated),
+        'create_missing': bool(create_missing),
+        'class_map': [[k, v] for k, v in class_map.items()] if class_map else None,
+        'in_boxes': dict(in_boxes) if in_boxes else None,
+        'processed': 0, 'last': None,
+    }}
     task.save()
     from . import activity
     activity.record('auto_annotate', user, dataset_id=dataset.id, task_id=task.id,
@@ -331,3 +365,29 @@ def annotate_dataset(dataset, model_name, conf=0.25, skip_annotated=True,
     else:
         _run_dataset(*args)
     return {"id": task.id, "name": task.name}
+
+
+def resume_dataset(task, user=None, socket=None, background=True, create_missing=None):
+    """Go on with an interrupted whole-dataset run, with the settings it was
+    started with; the images it had finished are skipped. False when the
+    task is not (or no longer) one that can be continued."""
+    from .interrupted import INTERRUPTED, resumable
+    if not resumable(task):
+        return False
+    # one continuation only, however many people press the button
+    taken = TaskModel.objects(id=task.id, status=INTERRUPTED, completed__ne=True).update(
+        set__status="PROGRESS", unset__end_date=True)
+    if not taken:
+        return False
+    run = task.metadata['run']
+    class_map = {k: v for k, v in run['class_map']} if run.get('class_map') else None
+    if create_missing is None:
+        create_missing = bool(run.get('create_missing'))
+    args = (task.id, task.dataset_id, run['model'], float(run.get('conf') or 0.25),
+            bool(run.get('skip_annotated')), create_missing, user, socket, class_map,
+            run.get('in_boxes') or None, True)
+    if background:
+        threading.Thread(target=_run_dataset, args=args, daemon=True).start()
+    else:
+        _run_dataset(*args)
+    return True

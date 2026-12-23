@@ -670,7 +670,7 @@
     "all": "全部",
     "runningLabel": "進行中",
     "done": "已完成",
-    "problems": "有錯誤",
+    "problems": "有錯誤或已中斷",
     "clearDone": "清除已完成（{n}）",
     "clearConfirm": "刪除 {n} 個已完成的任務和它們的紀錄？進行中的不受影響。",
     "cleared": "已清除 {n} 個任務",
@@ -684,8 +684,14 @@
       "running": "進行中",
       "done": "已完成",
       "warning": "完成（有警告）",
-      "failed": "有錯誤"
-    }
+      "failed": "有錯誤",
+      "interrupted": "已中斷"
+    },
+    "resume": "繼續執行",
+    "resumeHint": "會從中斷的地方接著跑，已經處理過的圖片會跳過。",
+    "resumed": "任務已重新開始執行",
+    "interruptedNote": "這個任務執行到一半時網站重新啟動，所以停在這裡。已經完成的部分都有保留。",
+    "notResumable": "這個任務無法在這裡接續；需要的話請到資料集重新執行一次。"
   },
   "time": {
     "day": "{n} 天 | {n} 天",

@@ -55,6 +55,10 @@ def create_app():
     # Remove all poeple who were annotating when
     # the server shutdown
     ImageModel.objects.update(annotating=[], edit_lock_user='', edit_lock_at=None)
+    # tasks that ran in this process (whole-dataset pre-annotation, video
+    # import) stopped with it: say so, instead of "running" for ever
+    from .util import interrupted
+    interrupted.mark_interrupted()
     thumbnails.generate_thumbnails()
 
     return flask

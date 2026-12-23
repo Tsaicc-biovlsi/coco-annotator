@@ -12,6 +12,10 @@ export default {
   clearCompleted() {
     return axios.delete(baseURL + "completed");
   },
+  /** go on with an interrupted whole-dataset pre-annotation */
+  resume(id) {
+    return axios.post(baseURL + id + "/resume");
+  },
   getLogs(id) {
     return axios.get(baseURL + id + "/logs");
   }

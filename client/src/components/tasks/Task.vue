@@ -13,24 +13,34 @@
           <span v-if="task.dataset_name"><i class="fa fa-database" /> {{ task.dataset_name }}</span>
           <span v-if="task.creator"><i class="fa fa-user-o" /> {{ task.creator }}</span>
           <span v-if="started"><i class="fa fa-clock-o" /> {{ started }}</span>
-          <span v-if="duration">{{ completed ? $t('tasks.took', { t: duration }) : $t('tasks.runningFor', { t: duration }) }}</span>
+          <span v-if="duration">{{ completed || interrupted ? $t('tasks.took', { t: duration }) : $t('tasks.runningFor', { t: duration }) }}</span>
         </div>
       </div>
 
       <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        <button
+          v-if="interrupted && task.resumable"
+          type="button"
+          class="btn btn-sm btn-warning"
+          :disabled="resuming"
+          :title="$t('tasks.resumeHint')"
+          @click.stop="resume"
+        >
+          <i class="fa" :class="resuming ? 'fa-spinner fa-spin' : 'fa-play'" /> {{ $t('tasks.resume') }}
+        </button>
         <span v-if="errors > 0" class="badge text-bg-danger">{{ $t('task.errors', { n: errors }, errors) }}</span>
         <span v-if="warnings > 0" class="badge text-bg-warning">{{ $t('task.warnings', { n: warnings }, warnings) }}</span>
       </div>
 
       <div class="progress-col flex-shrink-0">
         <div class="d-flex justify-content-between small">
-          <span class="text-muted">{{ completed ? $t('tasks.state.done') : $t('tasks.state.running') }}</span>
+          <span class="text-muted">{{ completed ? $t('tasks.state.done') : interrupted ? $t('tasks.state.interrupted') : $t('tasks.state.running') }}</span>
           <span class="fw-semibold">{{ Math.round(task.progress || 0) }}%</span>
         </div>
         <div class="progress">
           <div
             class="progress-bar"
-            :class="{ 'bg-success': completed && !errors, 'bg-danger': errors > 0 && completed, 'progress-bar-striped progress-bar-animated': !completed }"
+            :class="{ 'bg-success': completed && !errors, 'bg-danger': errors > 0 && completed, 'bg-warning': interrupted, 'progress-bar-striped progress-bar-animated': !completed && !interrupted }"
             :style="{ width: (task.progress || 0) + '%' }"
           />
         </div>
@@ -58,9 +68,14 @@
         <button type="button" class="btn btn-sm btn-outline-secondary" @click="getLogs">
           <i class="fa fa-refresh" />
         </button>
-        <button v-if="completed" type="button" class="btn btn-sm btn-outline-danger ms-auto" @click="deleteTask">
+        <button v-if="completed || interrupted" type="button" class="btn btn-sm btn-outline-danger ms-auto" @click="deleteTask">
           <i class="fa fa-trash" /> {{ $t('task.delete') }}
         </button>
+      </div>
+      <div v-if="interrupted" class="alert alert-warning py-2 small mb-2">
+        <i class="fa fa-chain-broken" />
+        {{ $t('tasks.interruptedNote') }}
+        {{ task.resumable ? $t('tasks.resumeHint') : $t('tasks.notResumable') }}
       </div>
       <div class="logs">
         <div v-if="!displayLogs.length" class="log text-muted">{{ $t('tasks.noLogs') }}</div>
@@ -96,9 +111,9 @@ export default {
   props: {
     task: { type: Object, required: true }
   },
-  emits: ["deleted"],
+  emits: ["deleted", "resumed"],
   data() {
-    return { logs: [], showLogs: false, highlight: false, level: "", now: Date.now(), timer: null };
+    return { logs: [], showLogs: false, highlight: false, level: "", now: Date.now(), timer: null, resuming: false };
   },
   computed: {
     warnings() {
@@ -110,14 +125,19 @@ export default {
     completed() {
       return !!(this.task.completed || this.task.progress >= 100);
     },
+    /** cut off by a restart of the website: it will not go on by itself */
+    interrupted() {
+      return !this.completed && this.task.status === "INTERRUPTED";
+    },
     state() {
+      if (this.interrupted) return "interrupted";
       if (!this.completed) return "running";
       if (this.task.failed || this.errors > 0) return "failed";
       if (this.warnings > 0) return "warning";
       return "done";
     },
     stateIcon() {
-      return { running: "fa-spinner fa-spin", failed: "fa-times", warning: "fa-exclamation", done: "fa-check" }[this.state];
+      return { running: "fa-spinner fa-spin", interrupted: "fa-chain-broken", failed: "fa-times", warning: "fa-exclamation", done: "fa-check" }[this.state];
     },
     started() {
       const d = toDate(this.task.start_date);
@@ -129,7 +149,7 @@ export default {
     duration() {
       const start = toDate(this.task.start_date);
       if (!start) return "";
-      const end = toDate(this.task.end_date) || (this.completed ? null : new Date(this.now));
+      const end = toDate(this.task.end_date) || (this.completed || this.interrupted ? null : new Date(this.now));
       return end ? span(end - start) : "";
     },
     /** newest first */
@@ -169,13 +189,28 @@ export default {
         () => this.$toastr.error(this.$t("bulkUsers.copyFailed"))
       );
     },
+    resume() {
+      if (this.resuming) return;
+      this.resuming = true;
+      Tasks.resume(this.task.id)
+        .then(() => {
+          this.$toastr.success(this.$t("tasks.resumed"));
+          this.$emit("resumed", this.task.id);
+          if (this.showLogs) this.getLogs();
+        })
+        .catch(error => {
+          const data = (error.response && error.response.data) || {};
+          this.$toastr.error(data.code === "not_resumable" ? this.$t("tasks.notResumable") : data.message || String(error));
+        })
+        .finally(() => (this.resuming = false));
+    },
     deleteTask() {
       Tasks.delete(this.task.id).finally(() => this.$emit("deleted", this.task.id));
     }
   },
   mounted() {
     this.timer = setInterval(() => {
-      if (!this.completed) this.now = Date.now();
+      if (!this.completed && !this.interrupted) this.now = Date.now();
     }, 1000);
     if (this.task.show) {
       this.showLogs = true;
@@ -229,6 +264,10 @@ export default {
 .running .state-icon {
   background: rgba(91,108,255,.14);
   color: #2a78d6;
+}
+.interrupted .state-icon {
+  background: rgba(255,193,7,.2);
+  color: #c47f00;
 }
 .done .state-icon {
   background: rgba(25,135,84,.16);
