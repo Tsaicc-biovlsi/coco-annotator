@@ -68,7 +68,8 @@
     "forceTakeOver": "強制接手",
     "lockTaken": "編輯權已被 {user} 接手，你現在是唯讀模式。",
     "lockFree": "編輯者已離開，可以接手編輯了。",
-    "lockAcquired": "你已取得編輯權。"
+    "lockAcquired": "你已取得編輯權。",
+    "saveRefused": "{user} 正在編輯這張圖片，你剛才的修改沒有存檔。已切換成唯讀模式。"
   },
   "auth": {
     "confirmPassword": "確認密碼",

@@ -293,3 +293,33 @@ def test_going_idle_in_a_visible_tab_still_releases_the_lock(dataset_directory):
         s.emit("annotating", {"image_id": image_id, "active": True}, callback=True)
         s.emit("annotating", {"image_id": image_id, "active": False, "idle": True, "idle_ms": 180000})
         assert edit_lock.holder(image_id) is None
+
+
+def test_a_refused_save_names_the_editor_and_stores_nothing(dataset_directory):
+    """What the page needs to say who is editing and go read-only, and the
+    refused edits must not reach the image."""
+    from database import AnnotationModel
+    from webserver import edit_lock
+    owner, ds, image_id = _setup(dataset_directory, "lock_k")
+    member = _login("lock_kmem")
+    category = owner.get(f"/api/annotator/data/{image_id}").get_json()["categories"][0]
+    r = owner.post("/api/annotation/", json={"image_id": image_id, "category_id": category["id"]})
+    assert r.status_code == 200, r.data
+    annotation_id = r.get_json()["id"]
+    assert edit_lock.acquire(image_id, "lock_kown")[0]
+
+    body = {"image": {"id": image_id}, "dataset": {}, "categories": [{
+        "id": category["id"], "name": category["name"],
+        "annotations": [{"id": annotation_id, "bbox": [1, 2, 30, 20], "area": 600,
+                         "segmentation": [[1, 2, 31, 2, 31, 22, 1, 22]], "metadata": {"note": "mine"}}]}]}
+    r = member.post("/api/annotator/data", json=body)
+    assert r.status_code == 409
+    answer = r.get_json()
+    assert answer["success"] is False and answer["locked_by"] == "lock_kown"
+    assert "lock_kown" in answer["message"]
+    stored = AnnotationModel.objects(id=annotation_id).first()
+    assert not stored.segmentation and (stored.metadata or {}).get("note") != "mine"
+    # however often it is tried
+    assert member.post("/api/annotator/data", json=body).status_code == 409
+    assert edit_lock.holder(image_id) == "lock_kown"
+    edit_lock.release(image_id, "lock_kown")

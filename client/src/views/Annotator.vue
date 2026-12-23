@@ -382,7 +382,7 @@ import Hammer from "hammerjs";
 
 import toastrs from "@/mixins/toastrs";
 import shortcuts from "@/mixins/shortcuts";
-import { heartbeatDue, idleStep } from "@/components/annotator/editLockRules";
+import { heartbeatDue, idleStep, saveRefusedBy } from "@/components/annotator/editLockRules";
 
 import FileTitle from "@/components/annotator/FileTitle.vue";
 import ReviewBar from "@/components/annotator/ReviewBar.vue";
@@ -755,6 +755,17 @@ export default {
             return true;
           },
           error => {
+            // refused because someone else holds the edit lock: not a failure
+            // to retry. Say who is editing and go read-only (autosave stops).
+            const editor = saveRefusedBy(error);
+            if (editor) {
+              this.editLock.holder = editor;
+              this.editLock.you = false;
+              this.editLock.free = false;
+              this.$toastr.warning(this.$t("annotator.saveRefused", { user: editor }));
+              if (options.onError) options.onError(error);
+              return false;
+            }
             // autosave retries by itself: say so at most once a minute
             if (!options.auto || Date.now() - (this.saveErrorAt || 0) > 60000) {
               const message = (error.response && error.response.data && error.response.data.message) || String(error);

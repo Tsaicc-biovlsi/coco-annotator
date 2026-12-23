@@ -68,7 +68,8 @@
     "forceTakeOver": "Force take over",
     "lockTaken": "{user} took over editing. You are now read-only.",
     "lockFree": "The editor left. You can take over editing.",
-    "lockAcquired": "You now have editing rights."
+    "lockAcquired": "You now have editing rights.",
+    "saveRefused": "{user} is editing this image, so your changes were not saved. You are now in read-only mode."
   },
   "auth": {
     "confirmPassword": "Confirm Password",

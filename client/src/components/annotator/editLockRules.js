@@ -31,3 +31,14 @@ export function idleStep({ hidden, quietMs, paused, lockKept }) {
   }
   return lockKept && idle ? "release" : null;
 }
+
+/**
+ * A save the server refused because someone else holds the edit lock
+ * (409 with their name): returns that name, or null for any other error.
+ */
+export function saveRefusedBy(error) {
+  const response = error && error.response;
+  if (!response || response.status !== 409) return null;
+  const editor = response.data && response.data.locked_by;
+  return typeof editor === "string" && editor ? editor : null;
+}

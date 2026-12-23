@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heartbeatDue, HEARTBEAT_MS, idleStep, IDLE_MS } from "../annotator/editLockRules";
+import { heartbeatDue, HEARTBEAT_MS, idleStep, IDLE_MS, saveRefusedBy } from "../annotator/editLockRules";
 
 const T = 1000000;
 
@@ -47,5 +47,19 @@ describe("a hidden tab keeps its edit lock until really idle", () => {
 
   it("hidden when already idle for the idle time: nothing is kept", () => {
     expect(idleStep({ ...working, hidden: true, quietMs: IDLE_MS + 1 })).toBe("stop");
+  });
+});
+
+describe("a save refused because someone else is editing", () => {
+  it("gives the editor's name", () => {
+    expect(saveRefusedBy({ response: { status: 409, data: { success: false, locked_by: "amy" } } })).toBe("amy");
+  });
+
+  it("is not any other failed save", () => {
+    expect(saveRefusedBy({ response: { status: 500, data: { message: "boom" } } })).toBe(null);
+    expect(saveRefusedBy({ response: { status: 409, data: {} } })).toBe(null);
+    expect(saveRefusedBy({ response: { status: 403, data: { locked_by: "amy" } } })).toBe(null);
+    expect(saveRefusedBy(new Error("Network Error"))).toBe(null);
+    expect(saveRefusedBy(null)).toBe(null);
   });
 });
