@@ -17,6 +17,7 @@ import threading
 import time
 import zipfile
 
+from . import shared_data
 
 
 def _db():
@@ -344,14 +345,23 @@ class LocalIO:
         return e if e is not None and e.path and os.path.isfile(e.path) else None
 
     def prepare(self, work, resume):
-        """Unpack the export; the data path (None: already unpacked)."""
-        if resume and os.path.isdir(os.path.join(work, "data")):
+        """The run's data/: a link to the export's shared, unpacked copy
+        (shared_data.py; unpacked now unless an earlier run already did).
+        Returns the data path (None: going on with the data it has)."""
+        if resume and os.path.isdir(shared_data.data_link(work)):
             return None
         export = self._export_file()
         if export is None:
-            raise ValueError("the unpacked data and the export are both gone" if resume
-                             else "the export file no longer exists")
-        return _unpack(export, os.path.join(work, "data"), self.run.task)
+            number = f"#{self.run.export_id}" if self.run.export_id is not None else ""
+            if resume and shared_data.linked(work):
+                raise ValueError(f"the shared copy of the training data is gone and export {number} was deleted "
+                                 "too, so it cannot be unpacked again: this training cannot go on")
+            raise ValueError(f"the training data and export {number} are both gone: this training cannot go on"
+                             if resume else f"the file of export {number} no longer exists")
+        shared = shared_data.ensure(export, self.run.task)
+        link = shared_data.link(work, shared)
+        # through the link: the path a later resume finds in the weights
+        return _locate(link, self.run.task, getattr(export, "folder", None))
 
     def fail(self, error):
         self.run.update(set__status="failed", set__error=error[:1000], set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
@@ -374,7 +384,7 @@ class LocalIO:
     def removed(self):
         self.run.reload("delete_requested")
         if self.run.delete_requested:  # removed while it ran: nothing kept
-            shutil.rmtree(work_dir(self.run.id), ignore_errors=True)
+            shared_data.remove_run(self.run.id)
             self.run.delete()
             return True
         return False

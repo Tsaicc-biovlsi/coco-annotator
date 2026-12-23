@@ -15,7 +15,7 @@ from werkzeug.datastructures import FileStorage
 
 from database import (DatasetModel, ExportModel, TrainRunModel, TrainerStatusModel, TrainUploadModel,
                       TrainWorkerModel)
-from trainer import catalog as model_catalog
+from trainer import catalog as model_catalog, shared_data
 from trainer.runner import (TASK_SUFFIX, archive_path, package, queue_resume, resumable, safe_name,
                             uploads_dir, work_dir)
 from ..util import activity
@@ -631,7 +631,8 @@ class TrainRun(Resource):
             if not TrainRunModel.objects(id=run.id, status='queued').update_one(set__status='stopped'):
                 run.update(set__stop_requested=True, set__delete_requested=True)
                 return {'success': True, 'deleting': True}
-        shutil.rmtree(work_dir(run.id), ignore_errors=True)
+        # (its unpacked data is shared: gone only with the last run using it)
+        shared_data.remove_run(run.id)
         run.delete()
         return {'success': True}
 

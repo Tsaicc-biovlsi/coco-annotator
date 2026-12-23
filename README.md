@@ -252,6 +252,17 @@ sudo docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --buil
 
 會多一個 `annotator_trainer` 容器（與網站共用同一個映像檔、`models/` 與 `datasets/` 資料夾）。訓練頁右上角會顯示訓練服務是否在執行、用哪張顯示卡。訓練的暫存檔在 `models/.training/`（不會出現在模型頁），訓練紀錄刪除時一併刪除，已存到模型頁的模型不受影響。訓練用的資料載入器需要共用記憶體，預設給 8 GB（`.env` 的 `TRAIN_SHM` 可調）。沒有獨立容器時，也可以在網站容器加環境變數 `TRAINER_EMBEDDED=true` 讓網站自己訓練。
 
+**訓練資料只解壓一份：** 同一份匯出檔不管訓練幾次，只在 `models/.training/shared/` 解壓一份，各次訓練的 `run-<編號>/data` 是指過去的連結。只要還有訓練紀錄在用（排隊中、訓練中、可接續、保留著可評估）就留著，最後一筆用到它的訓練紀錄被刪除時才清掉。共用的那份不見時，匯出檔還在就會重新解壓；匯出檔也刪掉了，訓練紀錄會說明無法接續。更新前的訓練各自留著一份，照樣可用；要合併相同的：
+
+```bash
+# 只統計，不動任何東西（哪些訓練是同一份、合併能省多少）
+sudo docker exec annotator_trainer python -m trainer.shared_migrate
+# 確認後才合併
+sudo docker exec annotator_trainer python -m trainer.shared_migrate --apply
+```
+
+合併前會逐檔讀完整內容比對，確定相同才只留一份；匯出檔已刪除的那份會原樣搬進共用位置，不會刪；排隊中、訓練中的訓練，以及沒有訓練紀錄的資料夾都不動。
+
 ### 用其他伺服器訓練
 
 內網的其他伺服器也可以用它的顯示卡幫忙訓練，幾台就能同時跑幾個訓練。訓練頁右上角列出每一台訓練服務（這台叫 `main`，`.env` 的 `TRAINER_NAME` 可改）：顯示卡、閒置／訓練中 #N／離線。
