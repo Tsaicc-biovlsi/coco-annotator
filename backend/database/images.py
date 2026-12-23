@@ -28,6 +28,30 @@ def _thumbnail_lock(path):
         return _locks.setdefault(path, threading.Lock())
 
 
+#: the annotations an image's own record is about: not deleted, and with something drawn
+COUNTED = Q(deleted=False) & (Q(area__gt=0) | Q(keypoints__0__exists=True))
+
+
+def image_record(categories, label_ids, image_class):
+    """What an image says about its annotations. ``categories``: the category
+    of each one (COUNTED); ``label_ids``: those ticked for the whole image."""
+    return {
+        'num_annotations': len(categories),
+        'category_ids': sorted(set(categories) | set(label_ids or [])),
+        'annotated': len(categories) > 0 or image_class is not None,
+    }
+
+
+def old_ticks(category_ids, dataset_categories, had_annotations):
+    """Which of ``category_ids`` were ticked in label mode, on an image from
+    before ticks had a field of their own (``label_ids``): a category the
+    dataset has, on an image that never had an annotation (deleted ones
+    included), can only have been ticked."""
+    if had_annotations:
+        return []
+    return sorted(set(category_ids or []) & set(dataset_categories or []))
+
+
 class ImageModel(DynamicDocument):
 
     # Path lookups happen once per file during scans and in the file watcher;
@@ -119,24 +143,33 @@ class ImageModel(DynamicDocument):
 
     @classmethod
     def keep_old_ticks(cls, image_id):
-        """Ticks of the label mode from before ``label_ids`` were only in
-        ``category_ids``, which is counted from the annotations: put them in
-        ``label_ids``, once per image, before anything recounts it.
-
-        A category the dataset has, on an image that never had an annotation
-        (deleted ones included), can only have been ticked. So this comes
-        before the image's first annotation is added (``AnnotationModel.save``)."""
+        """Ticks from before ``label_ids`` are only in ``category_ids``, which
+        is counted from the annotations: put them in ``label_ids`` (see
+        old_ticks), once per image, before anything recounts it and before its
+        first annotation is added (``AnnotationModel.save``)."""
         old = cls.objects(id=image_id, label_ids__exists=False)
         image = old.only('dataset_id', 'category_ids').first()
         if image is None:
             return
-        ticks = set(image.category_ids or [])
-        if ticks and AnnotationModel.objects(image_id=image_id).only('id').first() is None:
+        ticks = []
+        if image.category_ids:
             dataset = DatasetModel.objects(id=image.dataset_id).only('categories').first()
-            ticks &= set(dataset.categories or []) if dataset else set()
-        else:
-            ticks = set()
-        old.update(set__label_ids=sorted(ticks))
+            ticks = old_ticks(image.category_ids, dataset.categories if dataset else [],
+                              AnnotationModel.objects(image_id=image_id).only('id').first() is not None)
+        old.update(set__label_ids=ticks)
+
+    @classmethod
+    def recount(cls, image_id):
+        """Write what the image records about its annotations (image_record)
+        from the annotations themselves. Returns the image, or None."""
+        cls.keep_old_ticks(image_id)
+        annotations = AnnotationModel.objects(Q(image_id=image_id) & COUNTED).only('category_id')
+        categories = [a.category_id for a in annotations]
+        image = cls.objects(id=image_id).first()
+        if image is not None:
+            record = image_record(categories, image.label_ids, image.image_class)
+            image.update(**{f'set__{key}': value for key, value in record.items()})
+        return image
 
     @classmethod
     def create_from_path(cls, path, dataset_id=None):

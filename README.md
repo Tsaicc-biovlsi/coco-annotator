@@ -514,6 +514,18 @@ sudo docker exec annotator_mongodb mongosh flask --quiet --eval 'db.getCollectio
 **`git pull`、`docker compose build` 出現 `Could not resolve host`**
 主機的 DNS 沒設定好。檢查 `/etc/resolv.conf` 裡有沒有 `nameserver`，有些校園網路只允許使用學校的 DNS。
 
+**資料集頁的標註數、「已標註」或類別篩選和實際的標註對不上**
+每次存檔都會重新計算那張圖，所以只有很久沒開過的舊圖可能不對（例如 2026-10-04 以前匯入的標註）。一次檢查、更正全部：
+```bash
+# 只報告，不改任何東西
+sudo docker exec annotator_webclient python -m database.recount
+# 每一張圖的舊值和新值，留一份紀錄
+sudo docker exec annotator_webclient python -m database.recount --json > recount-before.json
+# 確認後才寫入
+sudo docker exec annotator_webclient python -m database.recount --apply
+```
+算法和存檔時一樣，只改圖片的標註數、是否已標註、類別和勾選的類別（`num_annotations`、`annotated`、`category_ids`、`label_ids`），不動標註和審核狀態。「分類」模式以前勾的類別會先存進 `label_ids`，不會被清掉。
+
 **AI 工具是灰色的，或模型視窗顯示「沒有安裝模型支援」**
 映像檔是用預設的 `SAM=none` 建置的，請參考[啟用 AI 功能](#啟用-ai-功能sam-與-yolo-預標註)重新建置。
 
