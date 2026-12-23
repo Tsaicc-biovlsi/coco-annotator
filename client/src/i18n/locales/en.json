@@ -88,8 +88,9 @@
     "wiki": "documentation",
     "youAreNotAllowedTo": "You are not allowed to register new accounts",
     "youHaveSuccessfullyInstalledCoco": "You have successfully installed COCO Annotator!",
-    "locked": "Too many failed login attempts. Logging in is paused for this account or network.",
-    "lockedWait": "Try again in {time}."
+    "lockedWait": "Try again in {time}.",
+    "lockedAccount": "Too many wrong passwords for this account from here. Logging in to it from this network is paused.",
+    "lockedIp": "Too many failed logins from this network. Logging in from here is paused."
   },
   "bBoxPanel": {
     "autoSelectColor": "Auto Select Color",

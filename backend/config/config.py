@@ -113,9 +113,14 @@ class Config:
     # wrong number everyone appears to come from one address (too low) or
     # can claim any address (too high). 0: no proxy, the connection's own.
     TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", 1))
-    # Wrong passwords in a row (for one account name, or from one address)
-    # before logging in is refused for LOGIN_LOCK_MINUTES. 0 turns it off.
+    # Wrong passwords before logging in is refused for LOGIN_LOCK_MINUTES:
+    #   LOGIN_MAX_FAILURES: in a row, from one address at one account. Only
+    #     that address is refused at that account.
+    #   LOGIN_MAX_FAILURES_IP: from one address at any accounts, within
+    #     LOGIN_LOCK_MINUTES. The address is refused altogether.
+    # 0 turns a limit off.
     LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", 5))
+    LOGIN_MAX_FAILURES_IP = int(os.getenv("LOGIN_MAX_FAILURES_IP", 20))
     LOGIN_LOCK_MINUTES = int(os.getenv("LOGIN_LOCK_MINUTES", 15))
 
     ### AI assist (Segment Anything)

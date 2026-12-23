@@ -432,7 +432,8 @@ python scripts/export_obb.py coco-export.json labels/ --format dota
 | `SECRET_KEY` | — | 登入用的加密金鑰，**請務必設定一組隨機值** |
 | `ALLOW_REGISTRATION` | `true` | 是否開放任何人註冊 |
 | `TRUSTED_PROXY_HOPS` | `1` | 網站前面有幾層反向代理（例如 Cloudflare 再加一層 Apache 就是 `2`；沒有代理設 `0`）。設錯的話所有人會被當成同一個 IP |
-| `LOGIN_MAX_FAILURES` | `5` | 同一帳號或同一 IP 連續輸錯幾次密碼後暫時鎖定登入，`0` 表示不鎖 |
+| `LOGIN_MAX_FAILURES` | `5` | 同一個 IP 對同一個帳號連續輸錯幾次密碼後，這個 IP 暫時不能登入這個帳號（其他 IP 登入同一帳號不受影響），`0` 表示不鎖 |
+| `LOGIN_MAX_FAILURES_IP` | `20` | 同一個 IP 不分帳號，在鎖定時間內累計輸錯幾次後，這個 IP 整個暫時不能登入，`0` 表示不鎖 |
 | `LOGIN_LOCK_MINUTES` | `15` | 鎖定幾分鐘 |
 | `DATASETS_DIR` | `./datasets` | 圖片放在主機的哪個資料夾 |
 | `MODELS_DIR` | `./models` | SAM 和 YOLO 模型放在主機的哪個資料夾 |

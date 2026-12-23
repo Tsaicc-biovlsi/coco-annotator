@@ -88,8 +88,9 @@
     "wiki": "說明文件",
     "youAreNotAllowedTo": "目前不開放註冊新帳號",
     "youHaveSuccessfullyInstalledCoco": "COCO Annotator 安裝成功！",
-    "locked": "密碼輸入錯誤太多次，這個帳號或這個網路位址暫時不能登入。",
-    "lockedWait": "請在 {time} 後再試。"
+    "lockedWait": "請在 {time} 後再試。",
+    "lockedAccount": "從這個網路位址登入這個帳號的密碼錯誤太多次，暫時不能從這裡登入這個帳號。",
+    "lockedIp": "這個網路位址登入失敗太多次，暫時不能從這裡登入。"
   },
   "bBoxPanel": {
     "autoSelectColor": "自動選擇顏色",

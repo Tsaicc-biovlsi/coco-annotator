@@ -2,9 +2,10 @@ from mongoengine import DateTimeField, DynamicDocument, IntField, StringField
 
 
 class LoginAttemptModel(DynamicDocument):
-    """Failed logins in a row, per account name and per address (login guard)."""
-    key = StringField(primary_key=True)   # "user:<sha256>" or "ip:<address>"
+    """Failed logins of an address: at one account name, and in all (login guard)."""
+    key = StringField(primary_key=True)   # "pair:<sha256 of the name>:<address>" or "ip:<address>"
     failures = IntField(default=0)
+    first = DateTimeField()               # the first failure counted
     last = DateTimeField()                # the latest failure
     locked_until = DateTimeField()
 

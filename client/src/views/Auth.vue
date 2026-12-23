@@ -96,7 +96,7 @@
                 </div>
                 <div v-if="lockedFor > 0" class="alert alert-warning py-2 small" role="alert">
                   <i class="fa fa-lock" />
-                  {{ $t('auth.locked') }}
+                  {{ $t(lockedScope === 'ip' ? 'auth.lockedIp' : 'auth.lockedAccount') }}
                   <strong>{{ $t('auth.lockedWait', { time: lockedTime }) }}</strong>
                 </div>
                 <button
@@ -220,6 +220,9 @@ export default {
       },
       // too many wrong passwords: when logging in may be tried again
       lockedUntil: 0,
+      // "account": only this account from here; "ip": everything from here
+      lockedScope: "account",
+      lockedName: "",
       now: Date.now(),
       lockTimer: null
     };
@@ -279,6 +282,8 @@ export default {
           loader.hide();
           const data = (error.response && error.response.data) || {};
           if (error.response && error.response.status === 429 && data.retry_after) {
+            this.lockedScope = data.scope === "ip" ? "ip" : "account";
+            this.lockedName = this.loginForm.username.trim().toLowerCase();
             this.lockFor(data.retry_after);
             return;
           }
@@ -357,6 +362,8 @@ export default {
     },
     /** seconds left of a lock after too many wrong passwords */
     lockedFor() {
+      // locked at one account: another account can still be tried from here
+      if (this.lockedScope === "account" && this.loginForm.username.trim().toLowerCase() !== this.lockedName) return 0;
       return Math.max(0, Math.ceil((this.lockedUntil - this.now) / 1000));
     },
     lockedTime() {

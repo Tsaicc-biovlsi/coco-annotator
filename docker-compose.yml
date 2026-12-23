@@ -17,8 +17,10 @@ x-backend-env: &backend-env
   ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
   # reverse proxies in front of the site (see .env.example)
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
-  # wrong passwords in a row before logging in is refused, and for how long
+  # wrong passwords before logging in is refused (one address at one account /
+  # one address in all), and for how long
   LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+  LOGIN_MAX_FAILURES_IP: ${LOGIN_MAX_FAILURES_IP:-20}
   LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
   TRASH_DAYS: ${TRASH_DAYS:-90}
   # how full a disk is before the admin panel warns / admins see a notice everywhere

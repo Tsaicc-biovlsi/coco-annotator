@@ -144,9 +144,9 @@ class UserLogin(Resource):
         username = args.get('username')
         ip = login_guard.client_ip(request)
 
-        locked = login_guard.locked_seconds(username, ip)
+        locked, scope = login_guard.locked(username, ip)
         if locked:
-            return login_guard.locked_response(locked)
+            return login_guard.locked_response(locked, scope)
 
         user = UserModel.objects(username__iexact=username).first()
         if user is None:
@@ -160,10 +160,10 @@ class UserLogin(Resource):
             return {'success': True, 'user': user_json(current_user)}
 
         # the same answer whether or not the account exists
-        locked = login_guard.record_failure(username, ip)
+        locked, scope = login_guard.record_failure(username, ip)
         if locked:
-            logger.warning(f'Login locked after repeated failures (from {ip})')
-            return login_guard.locked_response(locked)
+            logger.warning(f'Login locked after repeated failures (from {ip}, {scope})')
+            return login_guard.locked_response(locked, scope)
         return {'success': False, 'message': 'Could not authenticate user'}, 400
 
 
