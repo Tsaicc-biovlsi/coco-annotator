@@ -461,6 +461,9 @@ python scripts/export_obb.py coco-export.json labels/ --format dota
 | `SECRET_KEY` | — | 登入用的加密金鑰，**請務必設定一組隨機值** |
 | `ALLOW_REGISTRATION` | `true` | 是否開放任何人註冊 |
 | `TRUSTED_PROXY_HOPS` | `1` | 網站前面有幾層反向代理（例如 Cloudflare 再加一層 Apache 就是 `2`；沒有代理設 `0`）。設錯的話所有人會被當成同一個 IP |
+| `COOKIE_SECURE` | `false` | 設 `true` 後，登入用的 cookie 只會經由 HTTPS 送出。**所有人都用 `https://` 網址時才設**；設了之後，直接用 `http://IP:5000` 連線的人會登不進去（看起來登入成功，下一頁又要求登入） |
+| `COOKIE_SAMESITE` | `Lax` | 登入 cookie 的 SameSite 規則：`Lax`（其他網站發出的請求不帶 cookie，點連結過來時例外）、`Strict` 或 `None`（`None` 必須同時設 `COOKIE_SECURE=true`） |
+| `CORS_ORIGINS` | 空 | 允許從瀏覽器呼叫本站 API 的「其他網站」，用逗號分隔（例如 `https://tools.example.com`）。預設不允許任何其他網站；本站自己的頁面、其他訓練主機、指令稿都不需要設 |
 | `LOGIN_MAX_FAILURES` | `5` | 同一個 IP 對同一個帳號連續輸錯幾次密碼後，這個 IP 暫時不能登入這個帳號（其他 IP 登入同一帳號不受影響），`0` 表示不鎖 |
 | `LOGIN_MAX_FAILURES_IP` | `20` | 同一個 IP 不分帳號，在鎖定時間內累計輸錯幾次後，這個 IP 整個暫時不能登入，`0` 表示不鎖 |
 | `LOGIN_LOCK_MINUTES` | `15` | 鎖定幾分鐘 |

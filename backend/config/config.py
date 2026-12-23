@@ -53,6 +53,19 @@ def _secret_key():
     return key
 
 
+def _cookie_samesite(value=None):
+    """COOKIE_SAMESITE as Flask wants it; anything unknown is Lax."""
+    value = (os.getenv("COOKIE_SAMESITE", "") if value is None else value).strip().lower()
+    return {"strict": "Strict", "none": "None"}.get(value, "Lax")
+
+
+def _cors_origins(value=None):
+    """CORS_ORIGINS as a list of origins ("*" alone: any site)."""
+    value = os.getenv("CORS_ORIGINS", "") if value is None else value
+    origins = [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+    return ["*"] if "*" in origins else origins
+
+
 class Config:
 
     NAME = os.getenv("NAME", "COCO Annotator")
@@ -122,6 +135,23 @@ class Config:
     LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", 5))
     LOGIN_MAX_FAILURES_IP = int(os.getenv("LOGIN_MAX_FAILURES_IP", 20))
     LOGIN_LOCK_MINUTES = int(os.getenv("LOGIN_LOCK_MINUTES", 15))
+
+    ### Connection
+    # The login cookies (the session, and "remember me"):
+    #   COOKIE_SECURE: true = the browser only sends them over HTTPS. People
+    #     who open the site as plain http://<address>:5000 can then no longer
+    #     log in, so it is off unless asked for.
+    #   COOKIE_SAMESITE: Lax (default: not sent with requests another site
+    #     makes, except when following a link here), Strict or None (None
+    #     needs COOKIE_SECURE).
+    SESSION_COOKIE_SECURE = REMEMBER_COOKIE_SECURE = _get_bool("COOKIE_SECURE", False)
+    SESSION_COOKIE_SAMESITE = REMEMBER_COOKIE_SAMESITE = _cookie_samesite()
+    SESSION_COOKIE_HTTPONLY = REMEMBER_COOKIE_HTTPONLY = True
+    # Other web sites whose pages may call the API from the browser (CORS),
+    # separated by commas, e.g. "https://tools.example.com". Empty: none.
+    # The site's own pages, the other training servers and scripts are not
+    # "other sites" and never need this.
+    CORS_ORIGINS = _cors_origins()
 
     ### AI assist (Segment Anything)
     #   SAM_CHECKPOINT: sam2.1_b.pt (default, SAM 2.1 via Ultralytics) or

@@ -22,6 +22,11 @@ x-backend-env: &backend-env
   LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
   LOGIN_MAX_FAILURES_IP: ${LOGIN_MAX_FAILURES_IP:-20}
   LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+  # login cookies only over HTTPS / their SameSite rule, and the other web
+  # sites allowed to call the API (see .env.example)
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  COOKIE_SAMESITE: ${COOKIE_SAMESITE:-Lax}
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
   TRASH_DAYS: ${TRASH_DAYS:-90}
   # how full a disk is before the admin panel warns / admins see a notice everywhere
   STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}

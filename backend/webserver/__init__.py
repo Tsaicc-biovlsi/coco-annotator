@@ -37,6 +37,16 @@ def trust_proxies(flask):
         flask.wsgi_app = ProxyFix(flask.wsgi_app, x_for=hops, x_proto=1)
 
 
+def allow_other_sites(flask, origins=None):
+    """Pages of other web sites may call the API only when their origin is
+    listed in CORS_ORIGINS; by default none is. (The site's own pages, the
+    other training servers and scripts do not go through this at all.)"""
+    origins = Config.CORS_ORIGINS if origins is None else origins
+    if origins:
+        CORS(flask, origins=origins)
+    return bool(origins)
+
+
 def create_app():
 
     if Config.FILE_WATCHER:
@@ -53,7 +63,7 @@ def create_app():
 
     flask.config.from_object(Config)
 
-    CORS(flask)
+    allow_other_sites(flask)
 
     trust_proxies(flask)
     flask.register_blueprint(api)
