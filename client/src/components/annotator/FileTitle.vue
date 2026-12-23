@@ -55,7 +55,7 @@ export default {
         go.call(parent, open, {
           // saving failed: go anyway only if they say so (the edits are lost)
           onError: () => {
-            if (!window.confirm(this.$t("annotator.leaveUnsaved"))) return;
+            if (!window.confirm(parent.leaveQuestion())) return;
             parent.leaveWithoutSaving = true;
             open();
           }

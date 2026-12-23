@@ -76,7 +76,9 @@
     "reconnectDiscarded": "While the connection was down someone else edited this image (or it could not be told). The latest annotations are being loaded; changes you had not saved before the connection dropped are discarded.",
     "reconnectTaken": "While the connection was down {user} started editing this image. You are read-only now; changes you had not saved before the connection dropped are discarded.",
     "outdated": "This image was saved from another page (or tab) in the meantime, and this page has changes that are not saved. They cannot be saved over it: load the latest annotations and make them again.",
-    "outdatedReload": "Load the latest (discard my unsaved changes)"
+    "outdatedReload": "Load the latest (discard my unsaved changes)",
+    "leaveChecking": "The connection dropped and the latest changes are not on the server yet; they are saved once it is back. Leave anyway? (they will be lost)",
+    "notSavedYet": "Not saved yet: the connection dropped. The changes are saved once it is back."
   },
   "auth": {
     "confirmPassword": "Confirm Password",

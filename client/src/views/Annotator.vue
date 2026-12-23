@@ -770,6 +770,12 @@ export default {
       this.idleWatch = null;
     },
     onPageHide(event) {
+      // closing the tab with changes that cannot be saved now: the browser asks
+      if (event.type === "beforeunload" && this.keepsUnsaved()) {
+        event.preventDefault();
+        event.returnValue = "";   // (what older browsers look at)
+        return;
+      }
       // leaving or hiding the tab: save what has not been saved yet
       if (this.saveBlocked || this.autosave.saving) return;
       if (document.visibilityState === "hidden" || event.type === "beforeunload") {
@@ -799,13 +805,47 @@ export default {
       return this.save(callback, options);
     },
     /**
+     * This page has changes the server does not have and cannot save them
+     * now: the connection dropped (they are saved once it is back), or the
+     * image was saved elsewhere. Not: someone else has the lock (then they
+     * were given up already, and that was said).
+     */
+    keepsUnsaved() {
+      return (this.lockChecking || this.outdated) && !this.lockStale && this.isDirty();
+    },
+    /** what is asked before leaving without the last changes */
+    leaveQuestion() {
+      return this.$t(this.lockChecking ? "annotator.leaveChecking" : "annotator.leaveUnsaved");
+    },
+    /** before another image or page is opened: ``leave``, or ``stay`` with what is not saved */
+    beforeLeaving(leave, stay) {
+      this.current.annotation = -1;
+      this.$nextTick(() => {
+        // already chose to leave without the last changes
+        if (this.leaveWithoutSaving) return leave();
+        // a failed save keeps the page (and the edits) unless they choose to go
+        this.saveIfChanged(leave, {
+          onError: () => (window.confirm(this.leaveQuestion()) ? leave() : stay())
+        });
+      });
+    },
+    /**
      * Save the annotations. ``callback`` runs once saved; when saving fails a
      * message is shown and ``options.onError`` runs instead (the callback does
      * not: leaving the image then would lose the edits).
      */
     save(callback, options = {}) {
       // read-only, or not yet reloaded after getting the lock: nothing of this page is saved
-      if (this.saveBlocked) { if (callback != null) callback(); return Promise.resolve(true); }
+      if (this.saveBlocked) {
+        // changes of this page that cannot be saved now are not "saved"
+        if (this.keepsUnsaved()) {
+          if (options.onError) options.onError();
+          else if (!options.auto) this.$toastr.warning(this.$t(this.lockChecking ? "annotator.notSavedYet" : "annotator.outdated"));
+          return Promise.resolve(false);
+        }
+        if (callback != null) callback();
+        return Promise.resolve(true);
+      }
       // someone who may only look at this dataset has nothing to save
       if (this.permissions.dataset && this.permissions.dataset.edit === false) {
         if (callback != null) callback();
@@ -2454,21 +2494,16 @@ export default {
     }
   },
   beforeRouteLeave(to, from, next) {
-    this.current.annotation = -1;
-
-    this.$nextTick(() => {
-      // only once really leaving: others then see this person stop
-      const leave = () => {
-        this.$socket.emit("annotating", { image_id: this.image.id, active: false });
-        next();
-      };
-      // already chose to leave without the last changes
-      if (this.leaveWithoutSaving) return leave();
-      // a failed save keeps the page (and the edits) unless they choose to go
-      this.saveIfChanged(leave, {
-        onError: () => (window.confirm(this.$t("annotator.leaveUnsaved")) ? leave() : next(false))
-      });
-    });
+    // only once really leaving: others then see this person stop
+    this.beforeLeaving(() => {
+      this.$socket.emit("annotating", { image_id: this.image.id, active: false });
+      next();
+    }, () => next(false));
+  },
+  // another image, also with the browser's back button or a typed address
+  beforeRouteUpdate(to, from, next) {
+    if (to.params.identifier === from.params.identifier) return next();
+    this.beforeLeaving(() => next(), () => next(false));
   },
   mounted() {
     this.setDataset(null);
