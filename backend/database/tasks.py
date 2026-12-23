@@ -37,6 +37,11 @@ class TaskModel(DynamicDocument):
 
     metadata = DictField(default={})
 
+    meta = {
+        # the Tasks page: unfinished ones, the newest finished ones, the old ones to drop
+        'indexes': [('completed', '-_id'), 'end_date']
+    }
+
     _update_every = 10
     _progress_update = 0
 

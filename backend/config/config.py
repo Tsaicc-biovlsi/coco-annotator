@@ -167,6 +167,9 @@ class Config:
 
     ### Trash: deleted items are permanently removed after this many days (0 = never)
     TRASH_DAYS = int(os.getenv("TRASH_DAYS", 90))
+    ### Tasks: the record of a task that ended is dropped after this many days
+    ### (0 = never). Running, waiting and continuable ones are always kept.
+    TASK_DAYS = int(os.getenv("TASK_DAYS", 90))
 
     ### Disk space: the admin panel warns from STORAGE_WARN_PERCENT full, and
     #   admins see a notice on every page from STORAGE_CRITICAL_PERCENT.

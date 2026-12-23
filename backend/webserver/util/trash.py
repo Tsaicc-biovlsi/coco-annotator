@@ -363,15 +363,24 @@ _cleanup_lock = threading.Lock()
 
 
 def purge_expired(force=False):
-    """Permanently delete what has been in the trash longer than TRASH_DAYS
-    (checked at most once an hour)."""
+    """The cleanup (at most once an hour): permanently delete what has been
+    in the trash longer than TRASH_DAYS, activity lines of that age, and the
+    records of tasks that ended more than TASK_DAYS ago (task_cleanup.py).
+    Returns how many trashed items went."""
+    from . import task_cleanup
     days = Config.TRASH_DAYS
-    if not days:
+    if not days and not task_cleanup.days():
         return 0
     with _cleanup_lock:
         if not force and _last_cleanup[0] and (now() - _last_cleanup[0]).total_seconds() < 3600:
             return 0
         _last_cleanup[0] = now()
+    try:
+        task_cleanup.expire()
+    except Exception:  # pragma: no cover - the trash is still cleaned
+        logger.exception("Could not drop old task records")
+    if not days:
+        return 0
     limit = now() - datetime.timedelta(days=days)
     count = 0
     for kind, model in TYPES.items():

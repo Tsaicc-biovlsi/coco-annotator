@@ -1,7 +1,7 @@
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, reqparse
 from flask_login import login_required, current_user
 
-from ..util import query_util, interrupted
+from ..util import query_util, interrupted, task_cleanup
 from database import TaskModel, DatasetModel
 
 
@@ -16,31 +16,85 @@ def _task(task_id):
     return query.first()
 
 
+FIELDS = (
+    'group', 'id', 'name', 'completed', 'progress',
+    'priority', 'creator', 'desciption', 'errors',
+    'warnings', 'failed', 'start_date', 'end_date', 'dataset_id',
+    'status', 'metadata'
+)
+# finished tasks sent at once; older ones are asked for with ?before=<id>
+RECENT = 200
+MOST = 1000
+
+list_args = reqparse.RequestParser()
+list_args.add_argument('limit', type=int, location='args', default=RECENT)
+list_args.add_argument('before', type=int, location='args')
+
+
+def _visible():
+    """The tasks this user may see."""
+    query = TaskModel.objects
+    if not current_user.can_page('tasks'):
+        query = query.filter(creator=current_user.username)
+    return query
+
+
+def _rows(docs):
+    """Tasks as the pages get them."""
+    docs = list(docs)
+    # INTERRUPTED: cut off by a restart of the website; some can be continued
+    can_resume = {t.id for t in docs if interrupted.resumable(t)}
+    names = {d.id: d.name for d in DatasetModel.objects(
+        id__in=list({t.dataset_id for t in docs if t.dataset_id})).only('id', 'name')}
+    tasks = []
+    for doc in docs:
+        t = {k: v for k, v in query_util.fix_ids(doc).items() if k in FIELDS}
+        t.pop('metadata', None)
+        t['resumable'] = doc.id in can_resume
+        if doc.dataset_id in names:
+            t['dataset_name'] = names[doc.dataset_id]
+        tasks.append(t)
+    return tasks
+
+
 @api.route('/')
 class Task(Resource):
+    @api.expect(list_args)
     @login_required
     def get(self):
-        """ Returns all tasks (only your own without access to the Tasks page) """
-        query = TaskModel.objects
-        if not current_user.can_page('tasks'):
-            query = query.filter(creator=current_user.username)
-        query = query.only(
-            'group', 'id', 'name', 'completed', 'progress',
-            'priority', 'creator', 'desciption', 'errors',
-            'warnings', 'failed', 'start_date', 'end_date', 'dataset_id',
-            'status', 'metadata'
-        ).all()
-        # INTERRUPTED: cut off by a restart of the website; some can be continued
-        can_resume = {t.id for t in query if interrupted.resumable(t)}
-        tasks = query_util.fix_ids(query)
-        names = {d.id: d.name for d in DatasetModel.objects(
-            id__in=list({t.get('dataset_id') for t in tasks if t.get('dataset_id')})).only('id', 'name')}
-        for t in tasks:
-            t.pop('metadata', None)
-            t['resumable'] = t['id'] in can_resume
-            if t.get('dataset_id') in names:
-                t['dataset_name'] = names[t['dataset_id']]
-        return tasks
+        """ Tasks, newest first (only your own without access to the Tasks
+        page): every task that has not finished, and the newest `limit`
+        finished ones. `before`: only finished ones older than that id. """
+        args = list_args.parse_args()
+        limit = max(1, min(args.get('limit') or RECENT, MOST))
+        # (records of long-finished tasks are dropped with the trash cleanup)
+        from ..util import trash
+        trash.purge_expired()
+
+        finished = _visible().filter(completed=True)
+        if args.get('before') is not None:
+            return _rows(finished.filter(id__lt=args['before']).order_by('-id').limit(limit).only(*FIELDS))
+        unfinished = _visible().filter(completed__ne=True).order_by('-id').only(*FIELDS)
+        return _rows(list(unfinished) + list(finished.order_by('-id').limit(limit).only(*FIELDS)))
+
+
+@api.route('/summary')
+class TasksSummary(Resource):
+    @login_required
+    def get(self):
+        """ How many tasks there are (counted, not loaded) """
+        from mongoengine import Q
+        query = _visible()
+        done = query.filter(completed=True).count()
+        halted = query.filter(completed__ne=True, status=interrupted.INTERRUPTED).count()
+        total = query.count()
+        problems = query.filter(Q(errors__gt=0) | Q(failed=True)
+                                | (Q(completed__ne=True) & Q(status=interrupted.INTERRUPTED))).count()
+        return {
+            'total': total, 'done': done, 'interrupted': halted, 'running': total - done - halted,
+            'problems': problems, 'groups': sorted(g for g in query.distinct('group') if g),
+            'keep_days': task_cleanup.days(),
+        }
 
 
 @api.route('/completed')
@@ -61,6 +115,14 @@ class TasksCompleted(Resource):
 
 @api.route('/<int:task_id>')
 class TaskId(Resource):
+    @login_required
+    def get(self, task_id):
+        """ One task (pages waiting for a task ask for it alone) """
+        task = _task(task_id)
+        if task is None:
+            return {"message": "Invalid task id"}, 404
+        return _rows([task])[0]
+
     @login_required
     def delete(self, task_id):
         """ Deletes task """

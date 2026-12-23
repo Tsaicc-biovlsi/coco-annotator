@@ -876,8 +876,8 @@ export default {
       clearTimeout(this.importPoll);
       const id = this.importing.id;
       if (id == null || this.importing.progress >= 100) return;
-      axios.get("/api/tasks/").then(response => {
-        const task = (response.data || []).find(t => t.id === id);
+      axios.get("/api/tasks/" + id).then(response => {
+        const task = response.data;
         if (this.importing.id !== id) return;
         if (task && task.completed) {
           this.importing.warnings = task.warnings || 0;
@@ -886,7 +886,7 @@ export default {
         } else {
           this.importPoll = setTimeout(this.pollImportTask, 2000);
         }
-      });
+      }).catch(() => {});
     },
     importCOCO() {
       if (!this.importFile) return;

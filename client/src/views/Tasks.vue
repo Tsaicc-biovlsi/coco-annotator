@@ -7,6 +7,7 @@
           <div class="me-auto">
             <h3 class="mb-1"><i class="fa fa-tasks" /> {{ $t('tasks.tasks') }}</h3>
             <div class="text-muted small">{{ $t('tasks.subtitle') }}</div>
+            <div v-if="keepDays" class="text-muted small">{{ $t('tasks.keepNote', { n: keepDays }) }}</div>
           </div>
           <button type="button" class="btn btn-sm btn-outline-danger" :disabled="!counts.done || clearing" @click="clearCompleted">
             <i class="fa" :class="clearing ? 'fa-spinner fa-spin' : 'fa-trash'" /> {{ $t('tasks.clearDone', { n: counts.done }) }}
@@ -40,7 +41,7 @@
             <option value="">{{ $t('tasks.allTypes') }}</option>
             <option v-for="g in groups" :key="g" :value="g">{{ $tr('taskGroup', g) }}</option>
           </select>
-          <span class="small text-muted ms-auto">{{ $t('tasks.shown', { n: filtered.length, total: tasks.length }) }}</span>
+          <span class="small text-muted ms-auto">{{ $t('tasks.shown', { n: filtered.length, total: counts.all }) }}</span>
         </div>
 
         <div class="card shadow-sm task-list">
@@ -60,6 +61,13 @@
               {{ $t('tasks.more', { n: filtered.length - shownTasks.length }) }}
             </button>
           </div>
+          <!-- finished tasks the server has not sent yet -->
+          <div v-else-if="older > 0" class="text-center py-2 border-top">
+            <div v-if="narrowed" class="small text-muted mb-1">{{ $t('tasks.loadedOnly', { n: tasks.length, more: older }) }}</div>
+            <button type="button" class="btn btn-sm btn-link" :disabled="loadingOlder" @click="loadOlder">
+              <i v-if="loadingOlder" class="fa fa-spinner fa-spin" /> {{ $t('tasks.older', { n: older }) }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -71,6 +79,7 @@ import toastrs from "@/mixins/toastrs";
 import Task from "@/components/tasks/Task.vue";
 import Tasks from "@/models/tasks";
 import { taskName } from "@/i18n";
+import { counts as countTasks, mergeTasks, oldestDone, olderLeft } from "@/libs/taskList";
 
 import { mapMutations } from "vuex";
 
@@ -81,7 +90,10 @@ export default {
   data() {
     return {
       tasks: [],
+      // the server's counts: they cover finished tasks that are not loaded
+      totals: null,
       loading: false,
+      loadingOlder: false,
       clearing: false,
       filter: "all",
       group: "",
@@ -95,16 +107,21 @@ export default {
       return id == null ? null : parseInt(id);
     },
     groups() {
-      return [...new Set(this.tasks.map(t => t.group).filter(Boolean))].sort();
+      const groups = [...((this.totals && this.totals.groups) || []), ...this.tasks.map(t => t.group)];
+      return [...new Set(groups.filter(Boolean))].sort();
     },
     counts() {
-      const c = { all: this.tasks.length, running: 0, done: 0, problems: 0 };
-      this.tasks.forEach(t => {
-        if (this.isDone(t)) c.done++;
-        else if (!this.isInterrupted(t)) c.running++;
-        if (this.hasProblem(t)) c.problems++;
-      });
-      return c;
+      return countTasks(this.totals, this.tasks, this.hasProblem);
+    },
+    keepDays() {
+      return (this.totals && this.totals.keep_days) || 0;
+    },
+    /** finished tasks on the server that are not loaded yet */
+    older() {
+      return olderLeft(this.totals, this.tasks);
+    },
+    narrowed() {
+      return this.filter !== "all" || !!this.group || !!this.search.trim();
     },
     summary() {
       return [
@@ -166,6 +183,7 @@ export default {
       const process = "Loading tasks";
       this.addProcess(process);
       this.loading = true;
+      this.loadSummary();
       Tasks.all()
         .then(response => {
           this.tasks = response.data || [];
@@ -176,10 +194,39 @@ export default {
           this.removeProcess(process);
         });
     },
-    showTask(taskId) {
+    loadSummary() {
+      Tasks.summary()
+        .then(response => (this.totals = response.data))
+        .catch(() => (this.totals = null));
+    },
+    /** the next finished tasks, older than the ones loaded */
+    loadOlder() {
+      const before = oldestDone(this.tasks);
+      this.loadingOlder = true;
+      Tasks.older(before)
+        .then(response => {
+          const loaded = response.data || [];
+          this.tasks = mergeTasks(this.tasks, loaded);
+          // nothing came although the count said so: the count was out of date
+          if (!loaded.length) this.loadSummary();
+        })
+        .finally(() => (this.loadingOlder = false));
+    },
+    showTask(taskId, fetched) {
       if (taskId == null) return;
       const task = this.tasks.find(t => t.id == taskId);
-      if (task == null) return;
+      if (task == null) {
+        // an older one that is not loaded: get it alone
+        if (!fetched) {
+          Tasks.one(taskId)
+            .then(response => {
+              this.tasks = mergeTasks(this.tasks, [response.data]);
+              this.showTask(taskId, true);
+            })
+            .catch(() => {});
+        }
+        return;
+      }
       task.show = true;
       // make sure it is in the list
       this.filter = "all";
@@ -190,6 +237,7 @@ export default {
     },
     removeTask(id) {
       this.tasks = this.tasks.filter(t => t.id !== id);
+      this.loadSummary();
     },
     clearCompleted() {
       if (!confirm(this.$t("tasks.clearConfirm", { n: this.counts.done }))) return;
@@ -214,7 +262,10 @@ export default {
       task.progress = data.progress;
       task.warnings = data.warnings;
       task.errors = data.errors;
-      if (data.progress >= 100) task.completed = true;
+      if (data.progress >= 100 && !task.completed) {
+        task.completed = true;
+        this.loadSummary();
+      }
     }
   },
   created() {

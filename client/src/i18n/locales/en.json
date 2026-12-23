@@ -615,7 +615,10 @@
     "resumeHint": "Goes on from where it stopped: images it had already done are skipped.",
     "resumed": "The task is running again",
     "interruptedNote": "The website restarted while this task was running, so it stopped. What it had already done is kept.",
-    "notResumable": "This task cannot be continued here; start it again from the dataset if needed."
+    "notResumable": "This task cannot be continued here; start it again from the dataset if needed.",
+    "older": "Load older tasks ({n} more)",
+    "loadedOnly": "The search and filters look at the {n} tasks loaded; {more} older ones are not loaded yet.",
+    "keepNote": "The record of a task is removed automatically {n} days after it ended. What the task made is kept."
   },
   "time": {
     "day": "{n} day | {n} days",

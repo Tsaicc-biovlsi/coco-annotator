@@ -276,8 +276,8 @@ export default {
     },
     async waitForTask(id, onProgress) {
       for (;;) {
-        const tasks = (await axios.get("/api/tasks/")).data || [];
-        const task = tasks.find(t => t.id === id);
+        // (404: the task is gone, nothing to wait for)
+        const task = await axios.get("/api/tasks/" + id).then(r => r.data, () => null);
         if (!task || task.completed) return task;
         onProgress(task.progress || 0);
         await new Promise(resolve => setTimeout(resolve, 1000));

@@ -28,6 +28,8 @@ x-backend-env: &backend-env
   COOKIE_SAMESITE: ${COOKIE_SAMESITE:-Lax}
   CORS_ORIGINS: ${CORS_ORIGINS:-}
   TRASH_DAYS: ${TRASH_DAYS:-90}
+  # records of finished tasks are dropped after this many days (0: never)
+  TASK_DAYS: ${TASK_DAYS:-90}
   # how full a disk is before the admin panel warns / admins see a notice everywhere
   STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}
   STORAGE_CRITICAL_PERCENT: ${STORAGE_CRITICAL_PERCENT:-95}

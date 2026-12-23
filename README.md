@@ -476,6 +476,7 @@ python scripts/export_obb.py coco-export.json labels/ --format dota
 | `WEB_THREADS` | `300` | 同時連線數上限，每個開著的頁面佔用一個 |
 | `SAM_CACHE_SIZE` | `64` | SAM 快取幾張圖的特徵 |
 | `TRASH_DAYS` | `90` | 活動紀錄與垃圾桶保留天數，`0` 表示永久保留 |
+| `TASK_DAYS` | `90` | 任務結束後，它的紀錄（進度與訊息）保留幾天，`0` 表示永久保留。還在執行、排隊中，以及被中斷但可以繼續的任務不會清除；任務做出來的標註、圖片、匯出檔都不受影響 |
 | `STORAGE_WARN_PERCENT` | `85` | 硬碟用量超過這個百分比時，管理面板顯示警告 |
 | `STORAGE_CRITICAL_PERCENT` | `95` | 超過這個百分比時，管理員在每一頁都會看到提示 |
 
