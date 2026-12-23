@@ -37,6 +37,13 @@
           <button v-if="tab !== 'storage'" type="button" class="btn btn-sm btn-outline-dark" @click="tab = 'storage'">{{ $t('storage.bannerOpen') }}</button>
         </div>
 
+        <!-- no new database backup for days: the same -->
+        <div v-if="isAdmin && backupLate" class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2" role="alert">
+          <i class="fa fa-exclamation-triangle" />
+          <span class="me-auto">{{ backupText }}</span>
+          <button v-if="tab !== 'storage'" type="button" class="btn btn-sm btn-outline-dark" @click="tab = 'storage'">{{ $t('storage.bannerOpen') }}</button>
+        </div>
+
         <!-- ============ users ============ -->
         <template v-if="tab === 'users'">
           <div class="card shadow-sm p-3 mb-3">
@@ -373,6 +380,7 @@ import AdminPanel from "@/models/admin";
 import toastrs from "@/mixins/toastrs";
 import { mapMutations } from "vuex";
 import { showModal, hideModal } from "@/libs/modal";
+import { backupLate, backupText } from "@/libs/backupState";
 import BulkUsersModal from "@/components/BulkUsersModal.vue";
 import StoragePanel from "@/components/StoragePanel.vue";
 
@@ -401,6 +409,7 @@ export default {
       tab: this.$route.query.tab === "storage" ? "storage" : "users",
       // how full the disks are (admins): a warning shows above every tab
       disks: [],
+      backup: null,
       PERM_ICONS,
       search: "",
       roleFilter: "",
@@ -436,7 +445,13 @@ export default {
       return this.disks[0] || null;
     },
     storageLevel() {
-      return this.fullestDisk ? this.fullestDisk.level : "ok";
+      return this.backupLate ? "critical" : this.fullestDisk ? this.fullestDisk.level : "ok";
+    },
+    backupLate() {
+      return backupLate(this.backup);
+    },
+    backupText() {
+      return backupText(this.backup, this.$t);
     },
     permGroups() {
       return [
@@ -631,7 +646,13 @@ export default {
   created() {
     this.updatePage();
     if (this.isAdmin)
-      axios.get("/api/admin/storage/level").then(r => (this.disks = r.data.disks || [])).catch(() => {});
+      axios
+        .get("/api/admin/storage/level")
+        .then(r => {
+          this.disks = r.data.disks || [];
+          this.backup = r.data.backup || null;
+        })
+        .catch(() => {});
   }
 };
 </script>

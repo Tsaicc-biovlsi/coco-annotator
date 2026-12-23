@@ -34,6 +34,21 @@
         </div>
       </div>
 
+      <div v-if="report.backup" class="card shadow-sm p-3 mb-3">
+        <h6 class="mb-2"><i class="fa fa-database" /> {{ $t('storage.backup.title') }}</h6>
+        <div v-if="report.backup.at">
+          <strong>{{ when(report.backup.at) }}</strong>
+          · {{ size(report.backup.bytes) }}
+          <span class="small text-muted">({{ report.backup.name }})</span>
+        </div>
+        <div v-if="late" class="small mt-1 level-critical">
+          <i class="fa fa-exclamation-triangle" /> {{ lateText }} {{ $t('storage.backup.why') }}
+          <code>sudo docker logs annotator_backup --tail 20</code>
+        </div>
+        <div v-else-if="report.backup.state === 'unknown'" class="small text-muted">{{ $t('storage.backup.unknown') }}</div>
+        <div v-else-if="!report.backup.at" class="small text-muted">{{ $t('storage.backup.none') }}</div>
+      </div>
+
       <div class="card shadow-sm p-3">
         <h6 class="mb-2"><i class="fa fa-pie-chart" /> {{ $t('storage.usage') }}</h6>
         <table class="table table-sm align-middle mb-1">
@@ -110,6 +125,7 @@
 
 <script>
 import axios from "axios";
+import { backupLate, backupText } from "@/libs/backupState";
 import { formatSize } from "@/libs/formatSize";
 import { inUse, sortRows, chosen } from "@/libs/exportRows";
 
@@ -132,6 +148,12 @@ export default {
     };
   },
   computed: {
+    late() {
+      return backupLate(this.report.backup);
+    },
+    lateText() {
+      return backupText(this.report.backup, this.$t);
+    },
     rows() {
       const usage = this.report.usage || {};
       return ["exports", "training", "trained_models", "backups"]

@@ -177,6 +177,9 @@ class Config:
     STORAGE_WARN_PERCENT = float(os.getenv("STORAGE_WARN_PERCENT", 85))
     STORAGE_CRITICAL_PERCENT = float(os.getenv("STORAGE_CRITICAL_PERCENT", 95))
     BACKUP_DIRECTORY = os.getenv("BACKUP_DIRECTORY", "/backups")
+    #   BACKUP_WARN_DAYS: admins see a notice on every page when there was no
+    #   new backup for more than this many days (0 = never).
+    BACKUP_WARN_DAYS = float(os.getenv("BACKUP_WARN_DAYS", 2))
 
     ### Your own models (Ultralytics YOLO .pt files) for pre-annotation
     MODELS_DIRECTORY = os.getenv("MODELS_DIRECTORY", "/models")

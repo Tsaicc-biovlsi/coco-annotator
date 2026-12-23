@@ -501,8 +501,9 @@ class StorageLevel(Resource):
 
     @login_required
     def get(self):
-        """ How full the disks are: ok | warning | critical (admins; reads no files) """
+        """ How full the disks are (ok | warning | critical) and the last
+        backup (ok | late | none | unknown); admins; reads no files """
         if not current_user.is_admin:
             return DENIED
         from ..util import storage
-        return storage.disks()
+        return storage.overview()

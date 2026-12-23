@@ -1,8 +1,10 @@
-"""How full the disks are, and what the files this site keeps adding take:
-exports, training results and database backups. Only measures: nothing is
-ever deleted from here.
+"""How full the disks are, what the files this site keeps adding take
+(exports, training results and database backups), and when the last backup
+was made. Only measures: nothing is ever deleted from here.
 """
+import datetime
 import os
+import re
 import shutil
 import threading
 import time
@@ -53,6 +55,42 @@ def disks():
     worst = max((d['level'] for d in out), key=rank.get, default='ok')
     return {'disks': out, 'missing': missing, 'level': worst,
             'warn_percent': Config.STORAGE_WARN_PERCENT, 'critical_percent': Config.STORAGE_CRITICAL_PERCENT}
+
+
+#: what scripts/backup.sh names a finished backup (one that is being made, or
+#: was cut off, ends in .part), and one made by hand as the README says
+_BACKUP = re.compile(r'^coco-.*\.archive\.gz$')
+
+
+def backup():
+    """The last backup that worked: when, how large, and its ``state``: ok |
+    late (none for more than BACKUP_WARN_DAYS) | none (never one) | unknown
+    (the folder is not visible from here). Reads no files."""
+    limit = Config.BACKUP_WARN_DAYS
+    out = {'state': 'ok', 'at': None, 'name': None, 'bytes': None, 'days': None, 'warn_days': limit}
+    last = None
+    try:
+        with os.scandir(Config.BACKUP_DIRECTORY) as entries:
+            for entry in entries:
+                if not _BACKUP.match(entry.name) or not entry.is_file():
+                    continue
+                stat = entry.stat()
+                # (an empty file: the command that was to fill it failed)
+                if stat.st_size and (last is None or stat.st_mtime > last[0]):
+                    last = (stat.st_mtime, entry.name, stat.st_size)
+    except OSError:
+        return {**out, 'state': 'unknown'}
+    if last is None:
+        return {**out, 'state': 'none' if limit > 0 else 'ok'}
+    age = max(0.0, (time.time() - last[0]) / 86400)
+    at = datetime.datetime.fromtimestamp(last[0], datetime.timezone.utc).replace(tzinfo=None)
+    return {**out, 'state': 'late' if 0 < limit < age else 'ok', 'at': at.isoformat(timespec='seconds') + 'Z',
+            'name': last[1], 'bytes': last[2], 'days': int(age)}
+
+
+def overview():
+    """What admins are warned about: the disks and the last backup. Cheap."""
+    return {**disks(), 'backup': backup()}
 
 
 def folder_size(path):
@@ -123,7 +161,7 @@ def report(refresh=False):
         if refresh or cached is None or time.time() - _cache['at'] > _CACHE_SECONDS:
             cached = {'usage': breakdown(), 'measured_at': int(time.time())}
             _cache.update(at=time.time(), value=cached)
-    return {**disks(), **cached}
+    return {**overview(), **cached}
 
 
 # ---- the export files, one by one ----

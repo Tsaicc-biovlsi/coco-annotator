@@ -2166,6 +2166,13 @@
       "deleted": "Deleted {n} export file(s), {size} freed.",
       "skipped": "{n} not deleted: a training is using or waiting for them, or the file could not be removed.",
       "inUseHint": "An export that a training or an evaluation is using or waiting for cannot be selected."
+    },
+    "backup": {
+      "title": "Last database backup",
+      "none": "There is no database backup yet.",
+      "late": "No new database backup for {n} days.",
+      "why": "To see why, run on the server:",
+      "unknown": "The web server cannot see the backups folder, so it does not know whether backups are made."
     }
   }
 }

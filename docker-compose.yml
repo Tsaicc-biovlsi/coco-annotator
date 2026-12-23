@@ -33,6 +33,8 @@ x-backend-env: &backend-env
   # how full a disk is before the admin panel warns / admins see a notice everywhere
   STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}
   STORAGE_CRITICAL_PERCENT: ${STORAGE_CRITICAL_PERCENT:-95}
+  # admins see a notice everywhere after this many days without a new backup (0: never)
+  BACKUP_WARN_DAYS: ${BACKUP_WARN_DAYS:-2}
   MONGODB_HOST: mongodb://database/flask
   CELERY_BROKER_URL: amqp://user:password@messageq:5672//
   CELERY_RESULT_BACKEND: mongodb://database/flask

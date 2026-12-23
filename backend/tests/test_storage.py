@@ -252,3 +252,65 @@ def test_delete_needs_a_list_of_ids(exports, body):
     from database import ExportModel
     assert exports["admin"].post("/api/admin/storage/exports/delete", json=body).status_code == 400
     assert ExportModel.objects.count() == 3
+
+
+# ---- the last backup ----
+
+def _backup(folder, name, days_old, size=1000):
+    import time
+    path = os.path.join(folder, name)
+    _write(path, size)
+    at = time.time() - days_old * 86400
+    os.utime(path, (at, at))
+    return at
+
+
+@pytest.fixture
+def backups(folders):
+    """The backups folder, empty."""
+    for name in os.listdir(folders["backups"]):
+        os.remove(os.path.join(folders["backups"], name))
+    return folders["backups"]
+
+
+def test_the_last_backup_is_shown_and_late_after_two_days(backups):
+    import datetime
+    admin = _login("st_admin", is_admin=True)
+
+    def state():
+        level = admin.get("/api/admin/storage/level").get_json()["backup"]
+        assert admin.get("/api/admin/storage").get_json()["backup"]["state"] == level["state"]
+        return level
+    _backup(backups, "coco-2026-01-01_0300.archive.gz", 3)
+    at = _backup(backups, "coco-2026-01-02_0300.archive.gz", 2.1, size=31650341)
+    now = state()
+    assert now["state"] == "late" and now["bytes"] == 31650341 and now["days"] == 2 and now["warn_days"] == 2
+    assert now["name"] == "coco-2026-01-02_0300.archive.gz"
+    shown = datetime.datetime.fromisoformat(now["at"].replace("Z", "+00:00")).timestamp()
+    assert abs(shown - at) < 1.5
+    _backup(backups, "coco-2026-01-03_0300.archive.gz", 1.9)
+    assert state()["state"] == "ok"
+
+
+def test_only_backups_that_worked_count(backups):
+    admin = _login("st_admin", is_admin=True)
+    _backup(backups, "coco-2026-01-01_0300.archive.gz", 5)
+    _backup(backups, "coco-2026-01-05_0300.archive.gz.part", 0)    # cut off, or still being made
+    _backup(backups, "coco-manual-2026-01-05.archive.gz", 0, size=0)  # the command failed: an empty file
+    _backup(backups, "notes.txt", 0)
+    now = admin.get("/api/admin/storage/level").get_json()["backup"]
+    assert now["state"] == "late" and now["days"] == 5
+
+
+def test_no_backup_at_all_and_no_folder(backups, monkeypatch):
+    from config import Config
+    admin = _login("st_admin", is_admin=True)
+    get = lambda: admin.get("/api/admin/storage/level").get_json()["backup"]
+    assert get()["state"] == "none" and get()["at"] is None
+    # not visible from here (not mounted): that is not known, so no alarm
+    monkeypatch.setattr(Config, "BACKUP_DIRECTORY", os.path.join(backups, "nowhere"))
+    assert get()["state"] == "unknown"
+    # 0: never warn (backups are made another way)
+    monkeypatch.setattr(Config, "BACKUP_DIRECTORY", backups)
+    monkeypatch.setattr(Config, "BACKUP_WARN_DAYS", 0)
+    assert get()["state"] == "ok"

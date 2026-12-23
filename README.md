@@ -531,9 +531,10 @@ sudo docker logs annotator_workers --tail 50
 | `BACKUP_HOUR` | `3` | 每天幾點備份（0–23） |
 | `BACKUP_KEEP` | `14` | 保留幾份 |
 | `BACKUP_DIR` | `./backups` | 備份放在哪個資料夾 |
+| `BACKUP_WARN_DAYS` | `2` | 超過幾天沒有新的備份，管理員在每一頁都會看到警告（`0` 表示不警告） |
 | `BACKUP_TZ` | `CST-8` | 時區（台灣時間；POSIX 格式，例如日本為 `JST-9`） |
 
-查看備份狀況：`sudo docker logs annotator_backup --tail 20`。
+查看備份狀況：管理面板的「硬碟空間」分頁顯示最近一次成功備份的時間和大小；失敗原因看 `sudo docker logs annotator_backup --tail 20`。
 
 資料庫備份不包含圖片，`datasets/` 資料夾請另外保存（建議把 `backups/` 和 `datasets/` 一起定期複製到另一顆硬碟或另一台機器，備份放在同一顆硬碟上，硬碟壞掉時會一起不見）。
 
