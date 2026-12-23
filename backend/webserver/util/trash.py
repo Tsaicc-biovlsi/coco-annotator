@@ -58,6 +58,7 @@ def soft_delete(target, user=None, batch=None, log=True):
 def refresh_image(image_id, thumbnail=True):
     """Recount an image's annotations and categories from the database, after
     a save, a delete or a restore."""
+    ImageModel.keep_old_ticks(image_id)
     annotations = AnnotationModel.objects(
         Q(image_id=image_id) & Q(deleted=False) & (Q(area__gt=0) | Q(keypoints__0__exists=True))
     ).only('category_id')

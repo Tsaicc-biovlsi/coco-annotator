@@ -118,6 +118,27 @@ class ImageModel(DynamicDocument):
     regenerate_thumbnail = BooleanField(default=False)
 
     @classmethod
+    def keep_old_ticks(cls, image_id):
+        """Ticks of the label mode from before ``label_ids`` were only in
+        ``category_ids``, which is counted from the annotations: put them in
+        ``label_ids``, once per image, before anything recounts it.
+
+        A category the dataset has, on an image that never had an annotation
+        (deleted ones included), can only have been ticked. So this comes
+        before the image's first annotation is added (``AnnotationModel.save``)."""
+        old = cls.objects(id=image_id, label_ids__exists=False)
+        image = old.only('dataset_id', 'category_ids').first()
+        if image is None:
+            return
+        ticks = set(image.category_ids or [])
+        if ticks and AnnotationModel.objects(image_id=image_id).only('id').first() is None:
+            dataset = DatasetModel.objects(id=image.dataset_id).only('categories').first()
+            ticks &= set(dataset.categories or []) if dataset else set()
+        else:
+            ticks = set()
+        old.update(set__label_ids=sorted(ticks))
+
+    @classmethod
     def create_from_path(cls, path, dataset_id=None):
 
         pil_image = Image.open(path)

@@ -75,6 +75,10 @@ class AnnotationModel(DynamicDocument):
 
     def save(self, copy=False, *args, **kwargs):
 
+        if self._created and self.image_id is not None:  # (new, not stored yet)
+            from .images import ImageModel
+            ImageModel.keep_old_ticks(self.image_id)
+
         if self.dataset_id and not copy:
             dataset = DatasetModel.objects(id=self.dataset_id).first()
 
