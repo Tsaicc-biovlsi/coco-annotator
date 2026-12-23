@@ -2014,7 +2014,11 @@ export default {
 
       axios
         .delete(`/api/image/${this.image.id}/annotations`)
-        .then(() => {
+        .then(response => {
+          this.clearedCategories(
+            categories.filter(c => c.category.annotations.length).map(c => c.category.id),
+            response.data.category_ids || []
+          );
           this.current.annotation = -1;
           this.current.keypoint = -1;
           if (snapshots.length) {
@@ -2043,6 +2047,15 @@ export default {
           const data = (error.response && error.response.data) || {};
           this.axiosReqestError(this.$t("toolbar.clearAnnotations"), data.message);
         });
+    },
+    /**
+     * The annotations of these categories were cleared: label mode goes on
+     * showing what is ticked (left, from the server; or what was just ticked
+     * here and is not saved yet), and no longer what was only drawn.
+     */
+    clearedCategories(cleared, left) {
+      if (this.ticked) this.tickCategories(this.ticked.filter(id => !cleared.includes(id)));
+      else this.image.categoryIds = left;
     },
     runModelOnImage(options) {
       this.modelRunning = true;

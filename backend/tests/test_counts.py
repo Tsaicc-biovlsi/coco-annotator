@@ -16,6 +16,12 @@ def _before_label_ids(image_id, category_ids, **fields):
         {"_id": image_id}, {"$unset": {"label_ids": 1}, "$set": {"category_ids": category_ids, **fields}})
 
 
+def _filtered(client, dataset_id, category_id):
+    """The images the dataset page shows for a category."""
+    r = client.get(f"/api/dataset/{dataset_id}/data?annotated=true&category_ids__in={category_id}")
+    return [i["id"] for i in r.get_json()["images"]]
+
+
 # ---- categories ticked before label_ids
 
 def test_an_old_tick_is_kept_by_the_first_save(dataset_directory):
@@ -91,3 +97,41 @@ def test_old_ticks_are_looked_for_once(dataset_directory):
     assert ImageModel.objects(id=image_id).first().category_ids == [cats[0]]
     assert _save(owner, image_id, []).status_code == 200
     assert (_stored(image_id).get("label_ids"), _stored(image_id)["category_ids"]) == ([], [])
+
+
+# ---- clearing an image
+
+def test_clearing_keeps_the_ticks(dataset_directory):
+    """The filter by category looks at category_ids: a ticked image is still
+    found right after its annotations are cleared, not only after a save."""
+    owner, image_id = _setup(dataset_directory, "cnt_clear")
+    loaded = _load(owner, image_id)
+    cats, ds = [c["id"] for c in loaded["categories"]], loaded["dataset"]["id"]
+    _annotation(owner, image_id, cats[0])
+    version = _load(owner, image_id)["image"]["version"]
+    assert _save(owner, image_id, [], version=version, labels=cats).status_code == 200
+
+    r = owner.delete(f"/api/image/{image_id}/annotations")
+    assert r.status_code == 200 and r.get_json()["deleted"] == 1
+    image = _stored(image_id)
+    assert (image["num_annotations"], image["annotated"], image["category_ids"]) == (0, False, [cats[1]])
+    assert r.get_json()["category_ids"] == [cats[1]]  # what the page shows as ticked
+    assert {c: _filtered(owner, ds, c) for c in cats} == {cats[0]: [], cats[1]: [image_id]}
+
+
+def test_clearing_an_image_with_a_class_leaves_it_annotated(dataset_directory):
+    from database import AnnotationModel
+    owner, image_id = _setup(dataset_directory, "cnt_clear_class")
+    cat = _load(owner, image_id)["categories"][0]["id"]
+    _annotation(owner, image_id, cat)
+    assert owner.post(f"/api/image/{image_id}/class", json={"category_id": cat}).status_code == 200
+    assert owner.delete(f"/api/image/{image_id}/annotations").status_code == 200
+    image = _stored(image_id)
+    assert (image["num_annotations"], image["annotated"], image["image_class"]) == (0, True, cat)
+
+    # and it can still be taken back
+    ids = [a.id for a in AnnotationModel.objects(image_id=image_id, deleted=True)]
+    r = owner.post("/api/trash/restore", json={"items": [{"type": "annotation", "ids": ids}]})
+    assert r.status_code == 200, r.data
+    image = _stored(image_id)
+    assert (image["num_annotations"], image["annotated"], image["category_ids"]) == (1, True, [cat])

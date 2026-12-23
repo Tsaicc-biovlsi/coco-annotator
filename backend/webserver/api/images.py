@@ -304,14 +304,15 @@ class ImageAnnotations(Resource):
         if not current_user.can_edit(image.dataset):
             return {'success': False, 'message': 'You do not have permission to edit this dataset'}, 403
 
-        from ..util.trash import soft_delete
+        from ..util.trash import soft_delete, refresh_image
         query = AnnotationModel.objects(image_id=image.id, deleted=False)
         deleted = query.count()
         soft_delete(query, current_user)
-        image.update(set__annotated=False, set__num_annotations=0, set__category_ids=[])
-        image.flag_thumbnail()
+        # what does not come from annotations stays: ticked categories, the image's class
+        refresh_image(image.id)
 
-        return {'success': True, 'deleted': deleted}
+        return {'success': True, 'deleted': deleted,
+                'category_ids': ImageModel.objects(id=image.id).only('category_ids').first().category_ids}
 
 
 @api.route('/<int:image_id>/coco')
