@@ -10,6 +10,28 @@ from .categories import CategoryModel
 from .events import Event
 from .colors import random_color
 from flask_login import current_user
+from geometry import shape_size
+
+
+def _positive(value):
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def missing_size(annotation):
+    """The area and / or box an annotation (its stored fields) should have but
+    lacks, worked out from its shape; {} when it lacks none, or its shape has none."""
+    bbox = annotation.get('bbox') or []
+    has = {'area': _positive(annotation.get('area')),
+           'bbox': len(bbox) == 4 and _positive(bbox[2]) and _positive(bbox[3])}
+    if all(has.values()) or not annotation.get('segmentation'):
+        return {}
+    area, box = shape_size(annotation['segmentation'], annotation.get('height'), annotation.get('width'))
+    if area <= 0:
+        return {}
+    return {key: value for key, value in (('area', area), ('bbox', box)) if not has[key]}
 
 
 class AnnotationModel(DynamicDocument):
@@ -78,6 +100,10 @@ class AnnotationModel(DynamicDocument):
         if self._created and self.image_id is not None:  # (new, not stored yet)
             from .images import ImageModel
             ImageModel.keep_old_ticks(self.image_id)
+            # one that comes with its shape only (a file, the API)
+            for key, value in missing_size({k: getattr(self, k) for k in (
+                    'segmentation', 'area', 'bbox', 'width', 'height')}).items():
+                setattr(self, key, value)
 
         if self.dataset_id and not copy:
             dataset = DatasetModel.objects(id=self.dataset_id).first()

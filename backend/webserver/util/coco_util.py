@@ -3,6 +3,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Point
 
+from geometry import raster_size
 from database import (
     fix_ids,
     ImageModel,
@@ -188,11 +189,7 @@ def paperjs_to_coco_cliptobounds(image_width, image_height, paperjs): # todo: th
     return segments, area, bbox
 
 def get_segmentation_area_and_bbox(segmentation, image_height, image_width):
-    # Convert into rle
-    rles = mask.frPyObjects(segmentation, image_height, image_width)
-    rle = mask.merge(rles)
-
-    return mask.area(rle), mask.toBbox(rle)
+    return raster_size(segmentation, image_height, image_width)
 
 
 def get_annotations_iou(annotation_a, annotation_b):

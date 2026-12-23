@@ -524,7 +524,9 @@ sudo docker exec annotator_webclient python -m database.recount --json > recount
 # 確認後才寫入
 sudo docker exec annotator_webclient python -m database.recount --apply
 ```
-算法和存檔時一樣，只改圖片的標註數、是否已標註、類別和勾選的類別（`num_annotations`、`annotated`、`category_ids`、`label_ids`），不動標註和審核狀態。「分類」模式以前勾的類別會先存進 `label_ids`，不會被清掉。
+算法和存檔時一樣，只改圖片的標註數、是否已標註、類別和勾選的類別（`num_annotations`、`annotated`、`category_ids`、`label_ids`），不動審核狀態。「分類」模式以前勾的類別會先存進 `label_ids`，不會被清掉。
+
+有形狀但沒有面積的標註（例如匯入的檔案沒有附 `area`）不會算進標註數，所以會先照存檔的算法補上 `area`，沒有 `bbox` 的也一起補，標註的其他內容不動。細到不足一個像素的形狀面積本來就是 0，會維持原樣。
 
 **AI 工具是灰色的，或模型視窗顯示「沒有安裝模型支援」**
 映像檔是用預設的 `SAM=none` 建置的，請參考[啟用 AI 功能](#啟用-ai-功能sam-與-yolo-預標註)重新建置。

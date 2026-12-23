@@ -7,20 +7,30 @@ by them). Counted as the site does after every save (``ImageModel.recount``).
     python -m database.recount --apply    writes it
 
 Writes ``num_annotations``, ``annotated``, ``category_ids`` and ``label_ids``
-of the images that are wrong, nothing else: not the annotations, not the
-review. Categories ticked in label mode before they had a field of their own
-go into ``label_ids`` first (``old_ticks``), so they are not lost.
+of the images that are wrong, not the review. Categories ticked in label mode
+before they had a field of their own go into ``label_ids`` first
+(``old_ticks``), so they are not lost.
+
+An annotation with a shape but without an area is not counted. Its ``area``
+(and ``bbox``, if it has none) are filled in first, as a save would; the rest
+of the annotations stays as it is. Some have no area to fill in: a sliver
+thinner than a pixel stays at 0, and is not counted after a save either.
 """
 import json
 import sys
 from collections import defaultdict
 
+from mongoengine import Q
+
 from . import connect_mongo
-from .annotations import AnnotationModel
+from .annotations import AnnotationModel, missing_size
 from .datasets import DatasetModel
 from .images import COUNTED, ImageModel, image_record, old_ticks
 
 FIELDS = ('num_annotations', 'annotated', 'category_ids')
+#: with a shape, but not counted: no area
+WITHOUT_AREA = (Q(deleted=False) & Q(segmentation__0__exists=True) & Q(keypoints__0__exists=False)
+                & (Q(area=None) | Q(area__lte=0)))
 
 
 def _change(row, categories, had_annotations, dataset_categories):
@@ -39,13 +49,31 @@ def _change(row, categories, had_annotations, dataset_categories):
     return {'from': before, 'to': after}
 
 
+def _sizes():
+    """The annotations without an area: (those that get one, how many have none to get)."""
+    fill, none = [], 0
+    for row in AnnotationModel.objects(WITHOUT_AREA).only(
+            'image_id', 'category_id', 'segmentation', 'area', 'bbox', 'width', 'height').as_pymongo():
+        size = missing_size(row)
+        if size:
+            fill.append({'id': row['_id'], 'image_id': row['image_id'], 'category_id': row.get('category_id'),
+                         'from': {k: row.get(k) for k in size}, 'to': size})
+        else:
+            none += 1
+    return fill, none
+
+
 def survey():
-    """Every image (not in the trash) whose record is wrong. Only reads."""
+    """Every image (not in the trash) whose record is wrong, and the
+    annotations whose area is missing. Only reads."""
     datasets = {d['_id']: d for d in DatasetModel.objects.only('name', 'categories').as_pymongo()}
     counted = defaultdict(list)
     for group in AnnotationModel.objects(COUNTED).aggregate([
             {'$group': {'_id': {'image': '$image_id', 'category': '$category_id'}, 'n': {'$sum': 1}}}]):
         counted[group['_id'].get('image')] += [group['_id'].get('category')] * group['n']
+    sizes, without = _sizes()
+    for annotation in sizes:  # counted once they have it
+        counted[annotation['image_id']].append(annotation['category_id'])
     ever = set(AnnotationModel.objects.distinct('image_id'))
 
     images, changes = 0, []
@@ -57,7 +85,8 @@ def survey():
         if change:
             changes.append({'id': row['_id'], 'dataset_id': row.get('dataset_id'),
                             'dataset': dataset.get('name'), 'file_name': row.get('file_name'), **change})
-    return {'images': images, 'to_change': len(changes), **_totals(changes), 'changes': changes}
+    return {'images': images, 'to_change': len(changes), **_totals(changes), 'changes': changes,
+            'areas': {'to_fill': len(sizes), 'none_to_fill': without}, 'annotations': sizes}
 
 
 def _totals(changes):
@@ -91,6 +120,10 @@ def main(argv=None):
     apply = '--apply' in argv
     report = {'applied': apply, **survey()}
     if apply:
+        for annotation in report['annotations']:
+            # (not when a save has given it one meanwhile)
+            AnnotationModel.objects(WITHOUT_AREA & Q(id=annotation['id'])).update(
+                **{f'set__{key}': value for key, value in annotation['to'].items()})
         for change in report['changes']:
             # counted again from the database: someone may have saved it since
             ImageModel.recount(change['id'])
@@ -98,6 +131,10 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False))
         return
     print(f"{report['images']} images, {report['to_change']} {'put right' if apply else 'to put right'}")
+    areas = report['areas']
+    if areas['to_fill'] or areas['none_to_fill']:
+        print(f"  annotations with a shape but no area: {areas['to_fill']} {'filled in' if apply else 'to fill in'}, "
+              f"{areas['none_to_fill']} have none (thinner than a pixel, or under 3 points)")
     if report['changes']:
         print(f"  number of annotations: {report['too_many']} too many, {report['too_few']} too few")
         print(f"  annotated: {report['annotated']['to_true']} become annotated, "

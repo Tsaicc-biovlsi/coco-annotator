@@ -66,3 +66,31 @@ def polygon_to_rbbox(polygon):
 
 def rbbox_area(rbbox):
     return float(rbbox[2]) * float(rbbox[3])
+
+
+def raster_size(polygons, height, width):
+    """(area, [x, y, w, h]) of polygons drawn on an image: whole pixels, parts
+    that overlap counted once, what is outside the image left out."""
+    from pycocotools import mask
+    rle = mask.merge(mask.frPyObjects(polygons, height, width))
+    return int(mask.area(rle)), [float(v) for v in mask.toBbox(rle)]
+
+
+#: points further out than this are no drawing (and would take all the memory)
+FAR_AWAY = 100_000
+
+
+def shape_size(segmentation, height, width):
+    """(area, box) a save in the annotator would store for this segmentation;
+    (0, [0, 0, 0, 0]) when it has none: fewer than three points, no size, or
+    not a list of polygons."""
+    polygons = []
+    for ring in segmentation if height and width else []:
+        try:
+            points = np.round(np.asarray(ring, dtype=np.float64), 2)  # (as the page sends them)
+        except (TypeError, ValueError):
+            continue
+        # (NaN is not <= anything)
+        if points.ndim == 1 and len(points) >= 6 and len(points) % 2 == 0 and (np.abs(points) <= FAR_AWAY).all():
+            polygons.append(points.tolist())
+    return raster_size(polygons, height, width) if polygons else (0, [0, 0, 0, 0])

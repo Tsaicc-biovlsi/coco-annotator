@@ -125,3 +125,52 @@ def test_it_says_what_a_save_would(images, capsys):
         image = _stored(image_id)
         assert {k: image[k] for k in FIELDS} == expected, name
         assert all(image[k] == v for k, v in told.get(image_id, {}).items()), name
+
+
+def test_a_shape_without_its_area_is_filled_in_first(dataset_directory, capsys):
+    """Stored before the site worked it out: the image did not count it."""
+    from database import AnnotationModel, recount
+    recount.main(["--apply"])
+    name = f"recount_ds{next(_numbers)}"
+    owner, image_id = _setup(dataset_directory, name)
+    cat = _load(owner, image_id)["categories"][0]["id"]
+
+    def stored(segmentation, **fields):
+        r = owner.post("/api/annotation/", json={"image_id": image_id, "category_id": cat, "segmentation": segmentation})
+        ann = r.get_json()["id"]
+        AnnotationModel._get_collection().update_one({"_id": ann}, {"$set": {"area": 0, "bbox": [0, 0, 0, 0], **fields}})
+        return ann
+
+    def square(x):
+        return [[x, 10, x + 20, 10, x + 20, 30, x, 30]]
+
+    both, box_kept = stored(square(10)), stored(square(40), bbox=[1, 2, 3, 4], area=None)
+    sliver = stored([[154.5, 80.4, 156.4, 81.2, 154.5, 80.5]])
+    with_keypoints, deleted = stored(square(70), keypoints=[80, 20, 2]), stored(square(100), deleted=True)
+    _before_label_ids(image_id, [cat], num_annotations=1, annotated=True)  # (the one with keypoints)
+
+    before = _everything()
+    report = _report(capsys)
+    assert _everything() == before
+    assert report["areas"] == {"to_fill": 2, "none_to_fill": 1}
+    assert {a["id"]: (a["from"], a["to"]) for a in report["annotations"]} == {
+        both: ({"area": 0, "bbox": [0, 0, 0, 0]}, {"area": 400, "bbox": [10, 10, 20, 20]}),
+        box_kept: ({"area": None}, {"area": 400})}
+    assert [(c["id"], c["from"]["num_annotations"], c["to"]["num_annotations"]) for c in report["changes"]] == [
+        (image_id, 1, 3)]
+    recount.main([])
+    assert "2 to fill in, 1 have none" in capsys.readouterr().out
+
+    _report(capsys, "--apply")
+    after = _everything()
+    sizes = {i: (a["area"], a["bbox"]) for i, a in after["annotation_model"].items()}
+    assert (sizes[both], sizes[box_kept]) == ((400, [10, 10, 20, 20]), (400, [1, 2, 3, 4]))
+    assert _stored(image_id)["num_annotations"] == 3
+    # nothing else of them, and nothing of the others
+    for data in (before, after):
+        for i in (both, box_kept):
+            data["annotation_model"][i].pop("area"), data["annotation_model"][i].pop("bbox")
+    assert _without_the_fields(after) == _without_the_fields(before)
+    assert {sliver, with_keypoints, deleted} <= set(after["annotation_model"])
+    again = _report(capsys)
+    assert (again["to_change"], again["areas"]) == (0, {"to_fill": 0, "none_to_fill": 1})
