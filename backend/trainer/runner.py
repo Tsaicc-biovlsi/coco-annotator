@@ -29,6 +29,9 @@ def _db():
 logger = logging.getLogger("trainer")
 
 POLL_SECONDS = 3
+# while training: how often the GPU's use is read and reported (as the
+# trainers on other servers do, worker.py)
+GPU_SECONDS = 10
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LOG_TAIL_CHARS = 6000
 # how often the page's view of the output is refreshed while training
@@ -330,6 +333,17 @@ def heartbeat(device=None, catalog=None, name=None, kind="local", run_id=False, 
     _db().TrainerStatusModel.objects(key=name or trainer_name()).update_one(upsert=True, **update)
 
 
+_GPU_MONITOR = []
+
+
+def gpu_monitor():
+    """The one reader of this trainer's GPU (gpu.Monitor)."""
+    if not _GPU_MONITOR:
+        from .gpu import Monitor
+        _GPU_MONITOR.append(Monitor())
+    return _GPU_MONITOR[0]
+
+
 class LocalIO:
     """How a training talks to the site when the trainer reads the database
     itself (this server). A worker on another server has its own (worker.py)."""
@@ -339,6 +353,7 @@ class LocalIO:
         self.export = _db().ExportModel.objects(id=run.export_id).first()
         self._polled = 0
         self._shown = -1
+        self._gpu_read = None
 
     def _export_file(self):
         e = self.export
@@ -375,11 +390,23 @@ class LocalIO:
             r = rows()
             run.reload("stop_requested")
             run.update(set__metrics=r, set__epoch=len(r))
-            heartbeat()
+            heartbeat(gpu=self.gpu())
         if out.version != self._shown:
             self._shown = out.version
             run.update(set__log_tail=out.tail())
         return bool(run.stop_requested)
+
+    def gpu(self):
+        """The GPU's use now, read every GPU_SECONDS while training; False
+        in between (heartbeat() then keeps what it last reported)."""
+        now = time.monotonic()
+        if self._gpu_read is not None and now - self._gpu_read < GPU_SECONDS:
+            return False
+        self._gpu_read = now
+        try:
+            return gpu_monitor().sample(training=True)
+        except Exception:  # pragma: no cover - never stop a training for this
+            return None
 
     def removed(self):
         self.run.reload("delete_requested")
@@ -587,8 +614,7 @@ def serve():
     # the name used before trainers had names
     if trainer_name() != "trainer":
         _db().TrainerStatusModel.objects(key="trainer").delete()
-    from .gpu import Monitor
-    monitor = Monitor()
+    monitor = gpu_monitor()
     while True:
         gpu = monitor.sample()
         heartbeat(device, run_id=None, gpu=gpu)
@@ -612,7 +638,8 @@ def serve():
             time.sleep(POLL_SECONDS)
             continue
         logger.info("training run %s", run.id)
-        heartbeat(device, run_id=run.id, gpu=None)
+        # (its GPU use follows from the training itself: LocalIO.poll)
+        heartbeat(device, run_id=run.id, gpu=monitor.sample(training=True))
         try:
             execute(run)
         except Exception as e:  # pragma: no cover - keep serving the queue
