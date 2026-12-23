@@ -16,7 +16,6 @@ import math
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import threading
@@ -26,7 +25,8 @@ import zipfile
 
 import yaml
 
-from .runner import LogFollower, _db, archive_path, heartbeat, last_weights, models_dir, trainer_name, work_dir
+from .runner import (LogFollower, _db, archive_path, beating, database_errors, end_program, heartbeat, interrupt,
+                     last_weights, models_dir, patiently, trainer_name, work_dir)
 
 logger = logging.getLogger("trainer.evaluate")
 
@@ -438,7 +438,18 @@ def claim_eval():
 
 
 def recover_evals():
-    """Evaluations left "running" when the trainer stopped."""
+    """Evaluations left "running" when the trainer stopped. The images they
+    had unpacked go (an evaluation always starts from the export again), also
+    of those ended from the page while the trainer was off."""
+    root = os.path.join(models_dir(), ".training")
+    for name in os.listdir(root) if os.path.isdir(root) else []:
+        number, data = name[len("eval-"):], os.path.join(root, name, "data")
+        if not name.startswith("eval-") or not number.isdigit() or not os.path.isdir(data):
+            continue
+        ev = _db().EvalRunModel.objects(id=int(number)).only("status").first()
+        if ev is not None and ev.status != "queued":
+            shutil.rmtree(data, ignore_errors=True)
+            logger.info("evaluation %s was cut off: its unpacked images are removed", number)
     _db().EvalRunModel.objects(status="running").update(
         set__status="failed", set__error="the trainer restarted during this evaluation", set__ended_at=_now())
 
@@ -471,8 +482,22 @@ def _prepare(ev, work):
             "imgsz": int(ev.params.get("imgsz") or 640), "batch": int(ev.params.get("batch") or 16)}
 
 
+def _gone(ev, work):
+    """Its record was removed meanwhile: nothing of it is kept."""
+    if patiently(lambda: _db().EvalRunModel.objects(id=ev.id).only("id").first()) is not None:
+        return False
+    shutil.rmtree(work, ignore_errors=True)
+    return True
+
+
 def execute_eval(ev, command=None):
-    """One evaluation, to its end (or until stopped)."""
+    """One evaluation, to its end (or until stopped, or removed). However
+    this ends, its program has ended too."""
+    with beating():
+        _execute_eval(ev, command)
+
+
+def _execute_eval(ev, command):
     work = eval_dir(ev.id)
     data = os.path.join(work, "data")
     try:
@@ -486,8 +511,12 @@ def execute_eval(ev, command=None):
         cmd = (command or build_command)(config_path)
     except Exception as e:  # nothing started: say why
         logger.warning("evaluation %s: %s", ev.id, e)
-        ev.update(set__status="failed", set__error=str(e)[:1000], set__ended_at=_now())
         shutil.rmtree(data, ignore_errors=True)
+        error = str(e)[:1000]
+        patiently(lambda: ev.update(set__status="failed", set__error=error, set__ended_at=_now()))
+        _gone(ev, work)
+        return
+    if _gone(ev, work):  # while its images were unpacked: it does not start
         return
     env = dict(os.environ, PYTHONUNBUFFERED="1",
                PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -498,32 +527,48 @@ def execute_eval(ev, command=None):
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=work, env=env,
                                     start_new_session=True)
             reader = threading.Thread(target=out.follow, args=(proc.stdout,), daemon=True)
-            reader.start()
-            shown = -1
-            while True:
-                code = proc.poll()
-                ev.reload("stop_requested")
-                if out.version != shown:
-                    shown = out.version
-                    ev.update(set__log_tail=out.tail())
-                heartbeat()  # no heartbeat: the page says the trainer is off
-                if code is not None:
-                    break
-                if ev.stop_requested and not stopped:
-                    stopped = True
-                    os.killpg(proc.pid, signal.SIGINT)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                time.sleep(1)
-            reader.join(timeout=10)
-            proc.stdout.close()
+            try:
+                reader.start()
+                shown = -1
+                while True:
+                    code = proc.poll()
+                    shown, stop = _report(ev, out, shown)
+                    if code is not None:
+                        break
+                    if stop and not stopped:
+                        stopped = True
+                        interrupt(proc)
+                    time.sleep(1)
+            finally:
+                end_program(proc)
+                reader.join(timeout=10)
+                proc.stdout.close()
             tail = out.tail()
     finally:
         # gigabytes of images, not needed any more
         shutil.rmtree(data, ignore_errors=True)
-    _finish(ev, work, code, stopped, tail)
+    if not _gone(ev, work):
+        _finish(ev, work, code, stopped, tail)
+        _gone(ev, work)
+
+
+def _report(ev, out, shown):
+    """The output so far, to the page. Returns (which state of the output it
+    has, whether to stop: asked for, or the record is gone). Without the
+    database the evaluation goes on and tells it later."""
+    try:
+        ev.reload("stop_requested")
+        version = out.version
+        if version != shown:
+            ev.update(set__log_tail=out.tail())
+        heartbeat()  # no heartbeat: the page says the trainer is off
+        return version, bool(ev.stop_requested)
+    except _db().EvalRunModel.DoesNotExist:
+        logger.warning("evaluation %s was removed: ending it", ev.id)
+        return shown, True
+    except database_errors() as e:
+        logger.warning("evaluation %s: the database is away (%s), it goes on", ev.id, e)
+        return shown, False
 
 
 def _finish(ev, work, code, stopped, tail):
@@ -540,9 +585,10 @@ def _finish(ev, work, code, stopped, tail):
     else:
         lines = tail.strip().splitlines()
         status, error = "failed", (result.get("error") or (lines[-1] if lines else f"exit code {code}"))[:1000]
-    ev.update(set__status=status, set__error=error, set__log_tail=tail, set__ended_at=_now(),
-              set__metrics=result.get("metrics") or {}, set__speed=result.get("speed") or {},
-              set__per_class=result.get("per_class") or [], set__notes=result.get("notes") or {})
+    patiently(lambda: ev.update(
+        set__status=status, set__error=error, set__log_tail=tail, set__ended_at=_now(),
+        set__metrics=result.get("metrics") or {}, set__speed=result.get("speed") or {},
+        set__per_class=result.get("per_class") or [], set__notes=result.get("notes") or {}))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ Ultralytics in a child process, follow results.csv, keep the best weights
 in the models folder (where pre-annotation finds them)."""
 import codecs
 import collections
+import contextlib
 import csv
 import datetime
 import json
@@ -32,6 +33,13 @@ POLL_SECONDS = 3
 # while training: how often the GPU's use is read and reported (as the
 # trainers on other servers do, worker.py)
 GPU_SECONDS = 10
+# how often a busy trainer says it is alive, whatever it is doing (the site
+# takes it for switched off after TRAINER_ALIVE_SECONDS, 30, without a word)
+HEARTBEAT_SECONDS = 10
+# the database away for a moment: tried again after this pause, for this long
+# (then the trainer gives up, starts again and picks up what was left)
+RETRY_PAUSE = 5
+RETRY_SECONDS = 600
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LOG_TAIL_CHARS = 6000
 # how often the page's view of the output is refreshed while training
@@ -333,6 +341,72 @@ def heartbeat(device=None, catalog=None, name=None, kind="local", run_id=False, 
     _db().TrainerStatusModel.objects(key=name or trainer_name()).update_one(upsert=True, **update)
 
 
+@contextlib.contextmanager
+def beating():
+    """The trainer is alive for as long as this lasts: a thread says so while
+    it unpacks gigabytes, waits for a program to end or packs the results."""
+    done = threading.Event()
+
+    def beat():
+        while not done.wait(HEARTBEAT_SECONDS):
+            try:
+                heartbeat()
+            except Exception:  # the database is away for a moment
+                pass
+    thread = threading.Thread(target=beat, name="trainer-beat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(timeout=5)
+
+
+def database_errors():
+    """What is raised when the database cannot be reached (not: a record is
+    gone, or a mistake in the program)."""
+    from mongoengine.connection import ConnectionFailure
+    from mongoengine.errors import OperationError
+    from pymongo.errors import PyMongoError
+    return PyMongoError, OperationError, ConnectionFailure
+
+
+def patiently(action):
+    """``action()``, tried again while the database is away for a moment."""
+    errors = database_errors()
+    end = time.monotonic() + RETRY_SECONDS
+    while True:
+        try:
+            return action()
+        except errors as e:
+            if time.monotonic() >= end:
+                raise
+            logger.warning("the database is away (%s): trying again", e)
+            time.sleep(RETRY_PAUSE)
+
+
+def interrupt(proc):
+    """Ask a program to stop (the whole process group: data loader workers
+    too); one that does not within 30 seconds is ended."""
+    try:
+        os.killpg(proc.pid, signal.SIGINT)
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:  # it just ended by itself
+        pass
+
+
+def end_program(proc):
+    """Make sure a training's (an evaluation's) program has ended, with the
+    processes it started (data loaders): the whole group."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):  # all gone already
+        pass
+    proc.wait()
+
+
 _GPU_MONITOR = []
 
 
@@ -363,6 +437,11 @@ class LocalIO:
         self._polled = 0
         self._shown = -1
         self._gpu_read = None
+        #: its record was removed meanwhile
+        self.gone = False
+
+    #: the thread that says this trainer is alive (a worker has its own)
+    beating = staticmethod(beating)
 
     def _export_file(self):
         e = self.export
@@ -388,11 +467,26 @@ class LocalIO:
         return _locate(link, self.run.task, getattr(export, "folder", None))
 
     def fail(self, error):
-        self.run.update(set__status="failed", set__error=error[:1000], set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+        if self.removed():
+            return
+        patiently(lambda: self.run.update(set__status="failed", set__error=error[:1000], set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)))
 
     def poll(self, rows, out, force=False):
         """Every second while training: the output, and every few seconds the
-        epochs done; True when it is to be stopped."""
+        epochs done; True when it is to be stopped (also: its record is
+        gone). Without the database it trains on and tells it later."""
+        try:
+            return self._poll(rows, out, force)
+        except _db().TrainRunModel.DoesNotExist:
+            if not self.gone:
+                logger.warning("run %s was removed: ending its training", self.run.id)
+            self.gone = True
+            return True
+        except database_errors() as e:
+            logger.warning("run %s: the database is away (%s), training goes on", self.run.id, e)
+            return False
+
+    def _poll(self, rows, out, force):
         run = self.run
         if force or time.monotonic() - self._polled >= POLL_SECONDS:
             self._polled = time.monotonic()
@@ -401,8 +495,9 @@ class LocalIO:
             run.update(set__metrics=r, set__epoch=len(r))
             heartbeat(gpu=self.gpu())
         if out.version != self._shown:
-            self._shown = out.version
+            version = out.version
             run.update(set__log_tail=out.tail())
+            self._shown = version
         return bool(run.stop_requested)
 
     def gpu(self):
@@ -418,15 +513,26 @@ class LocalIO:
             return None
 
     def removed(self):
-        self.run.reload("delete_requested")
-        if self.run.delete_requested:  # removed while it ran: nothing kept
-            shared_data.remove_run(self.run.id)
-            self.run.delete()
-            return True
-        return False
+        """Removed (or its record is gone) while it ran: nothing is kept."""
+        try:
+            patiently(lambda: self.run.reload("delete_requested"))
+        except _db().TrainRunModel.DoesNotExist:
+            self.gone = True
+        if not self.gone and not self.run.delete_requested:
+            return False
+        patiently(lambda: shared_data.remove_run(self.run.id))
+        if not self.gone:
+            patiently(self.run.delete)
+        return True
 
     def finish(self, status, rows, log_tail, error, best, has_last):
         run = self.run
+        try:
+            package(run)
+        except Exception as e:  # the run is still done; the page can pack it later
+            logger.warning("could not pack run %s: %s", run.id, e)
+        if self.removed():  # while its results were packed: no model either
+            return
         model_name = None
         if best:
             names = run.dataset_names or ["model"]
@@ -437,19 +543,26 @@ class LocalIO:
             model_name = f"trained/{name}"
         if status == "done" and not model_name:
             status = "failed"
-        try:
-            package(run)
-        except Exception as e:  # the run is still done; the page can pack it later
-            logger.warning("could not pack run %s: %s", run.id, e)
-        run.update(set__status=status, set__metrics=rows, set__epoch=len(rows), set__log_tail=log_tail,
-                   set__model_name=model_name, set__error=error, set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
-                   set__has_last=False)
+        patiently(lambda: run.update(
+            set__status=status, set__metrics=rows, set__epoch=len(rows), set__log_tail=log_tail,
+            set__model_name=model_name, set__error=error, set__ended_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+            set__has_last=False))
+        # asked for in that last moment, while the page still saw it running
+        if self.removed() and model_name:
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(models_dir(), model_name))
 
 
 def execute(run, command=None, io=None):
-    """Train one run to the end (or until stopped). ``io``: how it reports
-    to the site (LocalIO here; a worker on another server has its own)."""
+    """Train one run to the end (or until stopped, or removed). ``io``: how
+    it reports to the site (LocalIO here; a worker on another server has its
+    own). However this ends, the training's program has ended too."""
     io = io or LocalIO(run)
+    with getattr(io, "beating", contextlib.nullcontext)():
+        _execute(run, command, io)
+
+
+def _execute(run, command, io):
     work = work_dir(run.id)
     log_path = os.path.join(work, "train.log")
     resume = bool((run.params or {}).get("resume"))
@@ -473,6 +586,8 @@ def execute(run, command=None, io=None):
     except Exception as e:  # nothing started: say why
         io.fail(str(e))
         return
+    if io.removed():  # while its data was unpacked: it does not start
+        return
     results = os.path.join(out_dir, "train", "results.csv")
     # online: Ultralytics downloads the base weights the first time
     env = dict(os.environ, PYTHONUNBUFFERED="1")
@@ -488,26 +603,24 @@ def execute(run, command=None, io=None):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=work, env=env,
                                 start_new_session=True)
         reader = threading.Thread(target=out.follow, args=(proc.stdout,), daemon=True)
-        reader.start()
         stopped = False
-        while True:
-            code = proc.poll()
-            stop = io.poll(lambda: _read_results(results), out, force=code is not None)
-            if code is not None:
-                break
-            if stop and not stopped:
-                stopped = True
-                # the whole process group (data loader workers too)
-                os.killpg(proc.pid, signal.SIGINT)
-                try:
-                    proc.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-            # how often it reports: a remote trainer more often (its output
-            # reaches the page only this way)
-            time.sleep(getattr(io, "tick", min(LOG_SECONDS, POLL_SECONDS)))
-        reader.join(timeout=10)
-        proc.stdout.close()
+        try:
+            reader.start()
+            while True:
+                code = proc.poll()
+                stop = io.poll(lambda: _read_results(results), out, force=code is not None)
+                if code is not None:
+                    break
+                if stop and not stopped:
+                    stopped = True
+                    interrupt(proc)
+                # how often it reports: a remote trainer more often (its output
+                # reaches the page only this way)
+                time.sleep(getattr(io, "tick", min(LOG_SECONDS, POLL_SECONDS)))
+        finally:
+            end_program(proc)
+            reader.join(timeout=10)
+            proc.stdout.close()
         log_tail = out.tail()
     if io.removed():
         return
@@ -601,7 +714,8 @@ def recover():
     me = trainer_name()
     for run in _db().TrainRunModel.objects(Q(status="running") & (Q(worker=me) | Q(worker__in=["", None]))):
         if run.delete_requested:
-            shutil.rmtree(work_dir(run.id), ignore_errors=True)
+            # (its unpacked data is shared: gone only with the last run using it)
+            shared_data.remove_run(run.id)
             run.delete()
         elif os.path.isfile(last_weights(run.id)) and (run.epoch or 0) < (run.epochs or 0):
             queue_resume(run, "")
