@@ -683,7 +683,7 @@ html:where([data-theme="dark"]),
 .tool-divider { border-color: var(--ca-border); margin: 8px 8px; opacity: 1; }
 .left-panel { text-align: center; }
 /* low screens: smaller tools so that the whole tool bar fits (about 22
-   tools and 7 dividers below the 44px top bar) */
+   tools and 7 dividers below the top bar) */
 @media (max-height: 1020px) {
   .left-panel .tool-icon-btn { width: 32px; height: 32px; margin: 1px auto; }
   .left-panel .tool-divider { margin: 5px 8px; }
@@ -698,7 +698,7 @@ html:where([data-theme="dark"]),
 }
 
 .annotator-topbar {
-  position: absolute; top: 44px; left: 0; right: 0; z-index: 6;
+  position: absolute; top: var(--ca-nav-h, 44px); left: 0; right: 0; z-index: 6;
   display: flex; align-items: center; gap: 12px;
   padding: 6px 14px; pointer-events: none;
   background: linear-gradient(rgba(20,23,30,.82), rgba(20,23,30,0));

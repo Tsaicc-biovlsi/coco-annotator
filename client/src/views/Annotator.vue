@@ -2398,7 +2398,8 @@ export default {
   background-color: var(--ca-panel);
   width: 48px;
   box-sizing: border-box;
-  padding-top: 44px;
+  /* below the top bar, however high that is (NavBar.vue measures it) */
+  padding-top: var(--ca-nav-h, 44px);
   padding-bottom: 6px;
   float: left;
   height: 100%;
@@ -2416,7 +2417,8 @@ export default {
    what happens in it (a new annotation, a category opening) never moves the
    tool panel or the rest of the page */
 .right-panel {
-  padding-top: 40px;
+  box-sizing: border-box;
+  padding-top: calc(var(--ca-nav-h, 44px) - 4px);
   background-color: var(--ca-panel);
   width: 250px;
   height: inherit;

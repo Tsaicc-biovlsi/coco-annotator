@@ -92,6 +92,21 @@ import { DOCS_URL } from "@/links";
 
 export default {
   name: "NavBar",
+  // The bar's height depends on what is in it and on the fonts; pages that
+  // lay themselves out below it (the annotator's panels) read it from
+  // --ca-nav-h instead of assuming a number.
+  mounted() {
+    const publish = () =>
+      document.documentElement.style.setProperty("--ca-nav-h", Math.round(this.$el.getBoundingClientRect().height) + "px");
+    publish();
+    if (typeof ResizeObserver !== "undefined") {
+      this.navResize = new ResizeObserver(publish);
+      this.navResize.observe(this.$el);
+    }
+  },
+  beforeUnmount() {
+    if (this.navResize) this.navResize.disconnect();
+  },
   components: { Status, User, LanguageSwitcher, ThemeSwitcher, HelpInbox },
   data() {
     return {
